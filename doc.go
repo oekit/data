@@ -1,7 +1,7 @@
 // Package data 是 oekit 数据访问门面——复刻 ekit 单体库 data/ 的能力面：
-// 缓存、CRUD、分布式锁、GORM、Redis、定时任务，一个 import 前缀直达。
+// 缓存、CRUD、分布式锁、GORM、Redis，一个 import 前缀直达。
 //
-// 十个子包是纯 re-export 壳：类型为泛型 type alias（与源包完全同一类型，
+// 九个子包是纯 re-export 壳：类型为泛型 type alias（与源包完全同一类型，
 // 双向赋值互通），实现分别住在 pkg/cache 与 gormx/redisx 各子仓；
 // 门面只做命名空间聚合，不持有实现。只使用单一能力时可直接依赖对应子仓
 // （依赖面最小）；全家桶场景 go get github.com/oekit/data 即可。
@@ -27,7 +27,7 @@
 //	cached/     ← 本仓实现             缓存读写编排（仓储装饰器 + GetByIDs/bloom，见其包文档）
 //	twolevel/   ← 本仓实现             两级缓存组合 + 跨实例失效广播（见其包文档）
 //
-// 门面跟版约定：十个壳子包在源仓新增导出符号时需同步（dependabot 只升
+// 门面跟版约定：九个壳子包在源仓新增导出符号时需同步（dependabot 只升
 // pin 不补壳）；接口与契约的实现演进以源仓 README 为准；cached/twolevel
 // 的演进以本仓 README 为准。
 package data
