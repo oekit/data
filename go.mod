@@ -6,7 +6,7 @@ require (
 	github.com/alicebob/miniredis/v2 v2.40.0
 	github.com/glebarez/sqlite v1.11.0
 	github.com/oekit/concurrency v0.42.0
-	github.com/oekit/gormx v0.16.0
+	github.com/oekit/gormx v0.16.1
 	github.com/oekit/logx v0.14.0
 	github.com/oekit/pkg v0.65.0
 	github.com/oekit/redisx v0.16.9
