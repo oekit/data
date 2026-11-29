@@ -1,6 +1,6 @@
 
 
-## [Unreleased]
+## [v0.25.2] — 2026-11-30
 
 - refactor：`twolevel.TwoLevelCache.Close` 幂等守卫补强（matrix-tools code_pattern_gate B1，2026-11-28 治理波存量燃尽；签名不变，零 breaking）。幂等分层：广播订阅段保持状态复位（release 内建 Once + busSub 归 nil，保 Close→Start 重建语义 #140，bus_test 钉住）；L1 关停段收编组件自身 localCloseOnce（终态，与 LocalCache.Close 内建 closeOnce 双层守卫，行为等价）。
 
