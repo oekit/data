@@ -35,6 +35,12 @@ type TwoLevelCache[T any] struct {
 	// Close 后 busSub 归 nil，再次 Start 建立全新订阅（startOnce 无法表达
 	// 「可重复的 once」，Close→Start 重建必须靠状态复位）。
 	mu sync.Mutex
+	// localCloseOnce 守护 L1 关停（仓规「Close + sync.Once」，2026-11-28
+	// 治理波 B1 契约燃尽）：**只包 local.Close 委托段**——L1 的清扫循环是
+	// 终态（LocalCache.Close 内部 closeOnce，重启不了），而广播订阅段
+	// （busSub）必须保持状态复位以支持 Close→Start 重建（#140，bus_test
+	// 钉住），整段 Once 会把「重建后的新订阅」永远留在场外。
+	localCloseOnce sync.Once
 }
 
 // 编译期接口契约：组合体必须完整满足 CacheAside。
@@ -114,6 +120,11 @@ func (c *TwoLevelCache[T]) Start(ctx context.Context) error {
 // Close 关闭本实例自己的广播订阅（若有；共享同一 Bus 的其他实例不受
 // 影响，#140）并透传 L1 的 Close(ctx) error（Once 幂等，重复调用安全；
 // L1 不实现 Close 时为 no-op）。
+//
+// 幂等分层（2026-11-28 治理波 B1 契约燃尽）：广播订阅段走状态复位
+// （release 内部 sync.Once + busSub 归 nil，可重复的 once——保 Close→Start
+// 重建，#140）；L1 关停段收编组件自身 localCloseOnce（终态，与
+// LocalCache.Close 内建 closeOnce 双层守卫，行为等价）。
 func (c *TwoLevelCache[T]) Close(ctx context.Context) error {
 	ctx = contextx.OrBackground(ctx)
 	c.mu.Lock()
@@ -122,10 +133,13 @@ func (c *TwoLevelCache[T]) Close(ctx context.Context) error {
 		c.busSub = nil     // 复位：Close 后再 Start 可建立全新订阅（#140）
 	}
 	c.mu.Unlock()
-	if lc, ok := c.local.(interface{ Close(context.Context) error }); ok {
-		return lc.Close(ctx)
-	}
-	return nil
+	var err error
+	c.localCloseOnce.Do(func() {
+		if lc, ok := c.local.(interface{ Close(context.Context) error }); ok {
+			err = lc.Close(ctx)
+		}
+	})
+	return err
 }
 
 // evictLocal 广播订阅回调：驱逐本实例 L1 副本（含发布者自身消息，幂等）。
