@@ -8,7 +8,7 @@ require (
 	github.com/oekit/concurrency v0.42.0
 	github.com/oekit/gormx v0.16.1
 	github.com/oekit/logx v0.14.0
-	github.com/oekit/pkg v0.65.0
+	github.com/oekit/pkg v0.67.0
 	github.com/oekit/redisx v0.16.9
 	github.com/redis/go-redis/v9 v9.23.0
 	gorm.io/gorm v1.31.2
