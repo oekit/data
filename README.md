@@ -13,7 +13,7 @@ go get github.com/oekit/data@v0.25.2
 
 ## 这个仓库做什么
 
-`data` 是**数据访问门面**：复刻 ekit 单体库 `data/` 的能力面，十个 re-export
+`data` 是**数据访问门面**：复刻 ekit 单体库 `data/` 的能力面，九个 re-export
 子包的类型为泛型 type alias（与源包**完全同一类型**，双向赋值互通），实现
 分别住在各子仓——
 
@@ -276,7 +276,7 @@ repo := cached.NewRepository[User, int64](rawRepo, func(src cache.SourceFunc[Use
 
 ## 边界
 
-- **十个壳子包不含实现**：门面只做命名空间聚合（type alias + var 转发）；
+- **九个壳子包不含实现**：门面只做命名空间聚合（type alias + var 转发）；
   源仓新增导出符号时本仓壳需同步（跟版税由门面化决策承担，dependabot
   只升 pin 不补壳）；`cached` 与 `twolevel` 是仅有的两个例外（本仓实现，
   组合 crud 与 pkg/cache/redisx 的既有接口，不引入新底层依赖）
