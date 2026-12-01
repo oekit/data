@@ -5,7 +5,11 @@
 // 本壳需同步（门面跟版税，data 门面化决策已接受）。
 package cache
 
-import src "github.com/oekit/pkg/cache"
+import (
+	"context"
+
+	src "github.com/oekit/pkg/cache"
+)
 
 // BatchGetter 可选能力接口：批量读取。契约口径（#198 修正，与源包
 // BatchHitGetter 的消歧说明一致）：**键在场 = 命中，值可能为 nil**——
@@ -111,3 +115,12 @@ type BatchEntry[T any] = src.BatchEntry[T]
 // BatchHitGetter 是可选能力接口：批量读取时区分「未命中」与「命中但值为
 // nil」（pkg#238）——HitGetter 的批量形态（LocalCache：MGetEx）。
 type BatchHitGetter[T any] = src.BatchHitGetter[T]
+
+// ---- 降级读原语（pkg v0.67.0 收编单源，2026-12-01 数据族审计条目 3）----
+
+// GetExOrGet 是「带过期读，缺席回退普通读」的单源原语（pkg#353 同款语义：
+// stale-if-error 兜底需要那份过期真值留在表内——读它不算命中、不删除）。
+// 类型同一（入参/返回值都是源包类型），薄包装透传。
+func GetExOrGet[T any](ctx context.Context, c Cache[T], key string) (*T, bool, error) {
+	return src.GetExOrGet(ctx, c, key)
+}
