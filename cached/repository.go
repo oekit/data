@@ -201,19 +201,13 @@ func (r *CachedRepository[T, ID]) GetByID(ctx context.Context, id ID) (*T, error
 	return v, nil
 }
 
-// getQueryHit 读查询缓存并区分「未命中」与「命中」：后端实现
-// cache.HitGetter 时走 GetEx——hit=true/value=nil 即负标记命中，与
-// miss 可辨；不具备该能力时退回 Get，此时 hit 只表示值非 nil，nil
-// 一律按 miss 回源（负结果不可缓存，历史行为）。
+// getQueryHit 读查询缓存并区分「未命中」与「命中」：单源委托
+// cache.GetExOrGet（pkg v0.67.0，PeekGetter→HitGetter→Get 能力探测降级
+// 读唯一实现，pkg v0.65 时代本地手写副本退役）——hit=true/value=nil 即
+// 负标记命中，与 miss 可辨；退化路径 hit 只表示值非 nil，nil 一律按
+// miss 回源（负结果不可缓存，历史行为不变）。
 func getQueryHit[T any](ctx context.Context, c cache.Cache[T], key string) (v *T, hit bool, err error) {
-	if hg, ok := c.(cache.HitGetter[T]); ok {
-		return hg.GetEx(ctx, key)
-	}
-	v, err = c.Get(ctx, key)
-	if err != nil {
-		return nil, false, err
-	}
-	return v, v != nil, nil
+	return cache.GetExOrGet(ctx, c, key)
 }
 
 // canCacheNegative 负结果缓存的前提：后端能区分「nil 真值/负标记命中」

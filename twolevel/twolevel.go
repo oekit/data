@@ -268,26 +268,14 @@ func (c *TwoLevelCache[T]) MGet(ctx context.Context, keys ...string) (map[string
 			}
 		}
 	} else {
-		// 命中判定与批量路径同口径（data#123）：hit 而非值非空。
-		hg, hasHit := c.local.(cache.HitGetter[T])
+		// 命中判定与批量路径同口径（data#123）：hit 而非值非空。逐键降级
+		// 读单源委托 cache.GetExOrGet（PeekGetter→HitGetter→Get 能力探测
+		// 唯一实现，pkg v0.67.0）——本地手写的 hasHit 双分支判定退役；
+		// misses 收集交 L2 的编排保持不变。
 		for _, k := range keys {
-			var (
-				v   *T
-				hit bool
-			)
-			if hasHit {
-				var err error
-				v, hit, err = hg.GetEx(ctx, k)
-				if err != nil {
-					return nil, err
-				}
-			} else {
-				var err error
-				v, err = c.local.Get(ctx, k)
-				if err != nil {
-					return nil, err
-				}
-				hit = v != nil
+			v, hit, err := cache.GetExOrGet(ctx, c.local, k)
+			if err != nil {
+				return nil, err
 			}
 			if hit {
 				out[k] = v
