@@ -43,7 +43,7 @@ type countingBloom struct {
 	maddItems [][]string
 }
 
-func (f *countingBloom) Add(ctx context.Context, item string) error {
+func (f *countingBloom) Add(ctx context.Context, item string) (bool, error) {
 	f.mu.Lock()
 	f.addCalls++
 	f.mu.Unlock()
@@ -78,7 +78,7 @@ type plainCountingBloom struct {
 	addCalls int
 }
 
-func (f *plainCountingBloom) Add(ctx context.Context, item string) error {
+func (f *plainCountingBloom) Add(ctx context.Context, item string) (bool, error) {
 	f.mu.Lock()
 	f.addCalls++
 	f.mu.Unlock()

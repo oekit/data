@@ -154,11 +154,11 @@ func (f *fakeBloom) Exists(ctx context.Context, item string) (bool, error) {
 	return f.items[item], nil
 }
 
-func (f *fakeBloom) Add(ctx context.Context, item string) error {
+func (f *fakeBloom) Add(ctx context.Context, item string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.items[item] = true
-	return nil
+	return true, nil
 }
 
 func newBloomCachedRepo(repo *fakeRepo[user], bf *fakeBloom) *cached.CachedRepository[user, int64] {

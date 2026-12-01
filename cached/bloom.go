@@ -6,11 +6,17 @@ import (
 
 // BloomChecker 是布隆过滤器的最小接口（redisx.BloomFilter 天然满足，
 // 测试可注入 fake）。
+//
+// Add 的 (bool, error) 签名与 redisx.BloomFilter.Add（BF.ADD）逐字同形
+// ——bool 表示「是否为新写入」，本编排不消费该值（只增不减的过滤器对
+// 重复 Add 无害）。此前签名是单 error，导致 redisx.BloomFilter 实际
+// **不满足**本接口（README 装配示例编译不过），每个消费方被迫自写适配
+// 层——与「天然满足」的声明正好相反。
 type BloomChecker interface {
 	// Exists 判断元素"可能存在"（true 含误判）或"绝对不存在"（false 可信）。
 	Exists(ctx context.Context, item string) (bool, error)
-	// Add 写入元素（只增不减）。
-	Add(ctx context.Context, item string) error
+	// Add 写入元素（只增不减）。bool 返回「是否为新写入」，消费方可忽略。
+	Add(ctx context.Context, item string) (bool, error)
 }
 
 // BloomMAdder 是布隆过滤器的可选批量能力（redisx.BloomFilter 的 MAdd
@@ -180,7 +186,7 @@ func (r *CachedRepository[T, ID]) bloomMAdd(ctx context.Context, items []string)
 		return err
 	}
 	for _, item := range items {
-		if err := r.cfg.bloom.Add(ctx, item); err != nil {
+		if _, err := r.cfg.bloom.Add(ctx, item); err != nil {
 			return err // #224：任一失败整批进账本（宁可多补不可漏补）
 		}
 	}

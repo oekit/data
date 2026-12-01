@@ -180,14 +180,14 @@ type recordingBloom struct {
 func (b *recordingBloom) Exists(ctx context.Context, item string) (bool, error) {
 	return true, nil // 可能存在 ⇒ 永远放行仓储，不参与本钉的关注面
 }
-func (b *recordingBloom) Add(ctx context.Context, item string) error {
+func (b *recordingBloom) Add(ctx context.Context, item string) (bool, error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return false, err
 	}
 	b.mu.Lock()
 	b.adds = append(b.adds, item)
 	b.mu.Unlock()
-	return nil
+	return true, nil
 }
 func (b *recordingBloom) snapshot() []string {
 	b.mu.Lock()
