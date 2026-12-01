@@ -1,4 +1,5 @@
-// Package cachetest 是 data 门面子包：CacheAside 实现契约测试套件（8 场景，含 -race）。
+// Package cachetest 是 data 门面子包：CacheAside 实现契约测试套件（10 场景，含 -race；
+// 2026-12-02 第七轮审计·数据族 条目 2 新增 refresh_source_not_configured，计数 8→10）。
 //
 // re-export 自 github.com/oekit/pkg/cache/cachetest：类型为泛型 type alias（与源包**完全同一类型**，
 // 双向赋值互通）；非泛型函数/变量经 var 引用同一函数值。源包新增导出符号时

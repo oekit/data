@@ -8,7 +8,9 @@ import (
 	src "github.com/oekit/pkg/cache/cachetest"
 )
 
-// Run 跑完整契约场景（8 个子测试）。
+// Run 跑完整契约场景（10 个子测试；第 10 场景 refresh_source_not_configured
+// 为 2026-12-02 第七轮审计·数据族 条目 2 新增——未配置回源时 Refresh 必须
+// fail-fast，redisx#215 口径的跨后端钉）。
 func Run[T any](t *testing.T, c Contract[T], factory func(t *testing.T, source pkgcache.SourceFunc[T]) pkgcache.CacheAside[T]) {
 	src.Run(t, c, factory)
 }

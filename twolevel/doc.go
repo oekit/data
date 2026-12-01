@@ -7,13 +7,21 @@
 //   - L1 只缓存真值（命中即返回，不打 L2）；null 防穿透完全委托 L2 的
 //     null marker（Source 返回 (nil, nil) 时 marker 落在 L2，后续
 //     GetOrLoad 每次 L1 miss 后查一跳 L2 即被 marker 挡住，不回源）；
-//   - GetOrLoad/Get 在 L2 命中后回填 L1（TTL 归 L1 自身配置）；
+//   - GetOrLoad/Get 在 L2 命中后回填 L1（TTL 归 L1 自身配置）。回填带
+//     **世代守卫**（2026-12-02 第七轮审计·数据族 条目 1）：L2 读/回源之前
+//     捕获 L1 世代快照，回填经 pkg/cache 的 InvalidationGuard 可选能力
+//     （LocalCache 实现，构造期类型断言探测）条件写入——L2 读/回源期间
+//     L1 该 key 被 Del（写后失效、广播驱逐）时放弃回填。此前裸 Set 会把
+//     已失效旧值灌进 L1：L1 命中短路 L2，陈旧值存活整个 L1 TTL 且 bus
+//     驱逐不会再来。L1 不具备该能力（纯 Cache[T]）时退回裸 Set，残余
+//     竞态窗口见 backfillLocal 注释；
 //   - Set/SetWithTTL 写穿两级；SetWithTTL 的显式 TTL 同时作用于 L1 与
 //     L2（否则 L1 长驻会吞掉显式短 TTL 的过期语义）；
 //   - Del/DelBatch 双删两级，顺序固定先远端后本地：远端失败时本地已删，
 //     读路径回填的是远端旧值（短窗口，TTL 兜底）；反序则本地旧值会活过
 //     整个 L1 TTL；
-//   - Refresh 走 L2 删除重载（marker 一并清除），新值回填 L1。
+//   - Refresh 走 L2 删除重载（marker 一并清除），新值回填 L1（世代快照
+//     在刷新自身的 local.Del 之后捕获，见 Refresh 注释）。
 //
 // # Bus 失效广播（多实例部署必备）
 //

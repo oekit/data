@@ -69,6 +69,23 @@ type NXSetter[T any] = src.NXSetter[T]
 // 一层 key→source 注册表，且单飞语义不变。
 type SourceInjector[T any] = src.SourceInjector[T]
 
+// InvalidationGuard 可选能力接口：带世代守卫的条件写入（pkg v0.68.x，
+// 2026-12-02 第七轮审计·数据族 条目 1 的导出形态）——「写后失效」纪律下
+// 在途回源期间 key 被并发 Del/覆盖写时，回填不得把失效前的旧值重新灌回
+// 缓存。LocalCache 实现（#200 私有世代机制的导出形态）；组合层（如
+// twolevel 的 L1 回填）经类型断言探测选用，缺失退回裸 Set。
+type InvalidationGuard[T any] = src.InvalidationGuard[T]
+
+// Generation 是世代守卫的世代快照句柄（InvalidationGuard 的 opaque 单调值，
+// 仅对同一缓存实例、同一 key 的 GenerationSnapshot 快照有意义）。
+type Generation = src.Generation
+
+// DefaultNullTTL 空值缓存默认 TTL（pkg v0.67.0，2026-12-01 数据族审计条目 5
+// 的导出单源）——NullTTL 未设置（0）时 LocalCache 与 RedisCache 共享的
+// 1 分钟缺省（redisx 侧 2026-12-02 第七轮审计·数据族 条目 4a 同步收编，
+// 此前 1min 常量双仓各持一份、靠注释「保持一致」同步）。
+const DefaultNullTTL = src.DefaultNullTTL
+
 var HashKey = src.HashKey
 var Key = src.Key
 var TenantKey = src.TenantKey
