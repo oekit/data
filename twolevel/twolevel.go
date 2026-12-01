@@ -31,6 +31,15 @@ type TwoLevelCache[T any] struct {
 	bus    *Bus
 	busSub *busSubscription // 本实例自己的订阅（#140：Close 只关自己的）
 
+	// guard 是 L1 的世代守卫能力（2026-12-02 第七轮审计·数据族 条目 1；
+	// pkg/cache InvalidationGuard 可选能力接口）：L1 实现 InvalidationGuard
+	// 时（LocalCache）非 nil——backfillLocal 用「回填前快照 → 条件写入」
+	// 代替裸 Set，L2 读/回源期间 L1 该 key 被 Del/覆盖写（写后失效、广播
+	// 驱逐、其他实例的失效）时放弃回填，旧值不复活整个 L1 TTL 窗口。
+	// L1 不具备该能力时保持 nil：backfillLocal 退回裸 Set（历史行为，
+	// 残余竞态窗口在 backfillLocal 注释写明——能力缺失是 L1 的事实）。
+	guard cache.InvalidationGuard[T]
+
 	// mu 守护 busSub 的建立与注销：运行中重复 Start 幂等（已有订阅不追加），
 	// Close 后 busSub 归 nil，再次 Start 建立全新订阅（startOnce 无法表达
 	// 「可重复的 once」，Close→Start 重建必须靠状态复位）。
@@ -81,7 +90,13 @@ func NewTwoLevelCache[T any](
 	if cfg.bus != nil && cfg.bus.client == nil {
 		return nil, errors.New("twolevel: bus 未初始化（NewBus 的 client 不得为 nil）")
 	}
-	return &TwoLevelCache[T]{local: local, remote: remote, bus: cfg.bus}, nil
+	c := &TwoLevelCache[T]{local: local, remote: remote, bus: cfg.bus}
+	// 世代守卫能力探测（构造期一次）：L1 实现 cache.InvalidationGuard 时
+	// backfillLocal 走「快照-条件写入」，否则退回裸 Set（见 backfillLocal）。
+	if g, ok := local.(cache.InvalidationGuard[T]); ok {
+		c.guard = g
+	}
+	return c, nil
 }
 
 // Start 建立本实例自己的失效广播订阅（无 bus 时为 no-op；运行中重复调用
@@ -153,7 +168,8 @@ func (c *TwoLevelCache[T]) evictLocal(key string) {
 	}
 }
 
-// Get 读穿获取：L1 命中直接返回；L2 命中后回填 L1 并返回。
+// Get 读穿获取：L1 命中直接返回；L2 命中后回填 L1 并返回。回填带世代守卫
+// （见 backfillLocal）——快照在 L2 读之前捕获，L2 读期间 L1 被失效时放弃。
 func (c *TwoLevelCache[T]) Get(ctx context.Context, key string) (*T, error) {
 	ctx = contextx.OrBackground(ctx)
 	v, err := c.local.Get(ctx, key)
@@ -161,11 +177,12 @@ func (c *TwoLevelCache[T]) Get(ctx context.Context, key string) (*T, error) {
 		return v, err
 	}
 
+	snap := c.snapshotLocal(ctx, key)
 	v, err = c.remote.Get(ctx, key)
 	if err != nil || v == nil {
 		return v, err
 	}
-	c.backfillLocal(ctx, key, v)
+	c.backfillLocal(ctx, snap, key, v)
 	return v, nil
 }
 
@@ -225,6 +242,12 @@ func (c *TwoLevelCache[T]) Exists(ctx context.Context, key string) (bool, error)
 // GetOrLoad 读穿回源：L1 命中直接返回；L1 miss 时 L2 负责回源与 null
 // marker 防穿透，拿到真值后回填 L1。Source 返回 (nil, nil) 时透传
 // (nil, nil)，L1 不缓存 null。
+//
+// 回填带世代守卫（2026-12-02 第七轮审计·数据族 条目 1）：快照在 L2 回源
+// **之前**捕获——L2 回源（Source 执行）期间 L1 该 key 被 Del（写后失效或
+// 广播驱逐）时，回填经 InvalidationGuard.SetIfUnchanged 放弃，旧值不再
+// 灌进 L1（此前裸 Set 会把「L2 回填已被守卫正确放弃」的旧值复活整个
+// L1 TTL 窗口：L1 命中短路 L2，bus 驱逐也不会再来）。
 func (c *TwoLevelCache[T]) GetOrLoad(ctx context.Context, key string) (*T, error) {
 	ctx = contextx.OrBackground(ctx)
 	v, err := c.local.Get(ctx, key)
@@ -232,11 +255,12 @@ func (c *TwoLevelCache[T]) GetOrLoad(ctx context.Context, key string) (*T, error
 		return v, err
 	}
 
+	snap := c.snapshotLocal(ctx, key)
 	v, err = c.remote.GetOrLoad(ctx, key)
 	if err != nil || v == nil {
 		return v, err
 	}
-	c.backfillLocal(ctx, key, v)
+	c.backfillLocal(ctx, snap, key, v)
 	return v, nil
 }
 
@@ -288,13 +312,19 @@ func (c *TwoLevelCache[T]) MGet(ctx context.Context, keys ...string) (map[string
 	if len(misses) == 0 {
 		return out, nil
 	}
+	// L2 批量读之前逐 miss key 捕获 L1 世代快照（回填守卫的输入，
+	// 与单键 Get/GetOrLoad 同一时序纪律）。
+	snaps := make(map[string]l1Snapshot, len(misses))
+	for _, k := range misses {
+		snaps[k] = c.snapshotLocal(ctx, k)
+	}
 	l2, err := c.remoteMGet(ctx, misses)
 	if err != nil {
 		return nil, err
 	}
 	for k, v := range l2 {
 		out[k] = v
-		c.backfillLocal(ctx, k, v)
+		c.backfillLocal(ctx, snaps[k], k, v)
 	}
 	return out, nil
 }
@@ -302,18 +332,22 @@ func (c *TwoLevelCache[T]) MGet(ctx context.Context, keys ...string) (map[string
 // 编译期能力契约：两级组合体透传批量能力。
 var _ cache.BatchGetter[int] = (*TwoLevelCache[int])(nil)
 
-// remoteMGet L2 批量读：远端具备批量能力则单次管道往返，否则逐键退化。
+// remoteMGet L2 批量读：远端具备批量能力则单次管道往返，否则逐键退化——
+// 退化读单源委托 cache.GetExOrGet（PeekGetter→HitGetter→Get 能力探测唯一
+// 实现，pkg v0.67.0；2026-12-02 第七轮审计·数据族 条目 4d——此前手写
+// remote.Get + 值非空判定把「命中 nil 真值」误判成缺席，与 MGet 本地
+// 降级分支（同文件）的 GetExOrGet 收编不同步）。
 func (c *TwoLevelCache[T]) remoteMGet(ctx context.Context, keys []string) (map[string]*T, error) {
 	if bg, ok := c.remote.(cache.BatchGetter[T]); ok {
 		return bg.MGet(ctx, keys...)
 	}
 	out := make(map[string]*T, len(keys))
 	for _, k := range keys {
-		v, err := c.remote.Get(ctx, k)
+		v, hit, err := cache.GetExOrGet(ctx, c.remote, k)
 		if err != nil {
 			return nil, err
 		}
-		if v != nil {
+		if hit {
 			out[k] = v
 		}
 	}
@@ -321,25 +355,81 @@ func (c *TwoLevelCache[T]) remoteMGet(ctx context.Context, keys []string) (map[s
 }
 
 // Refresh 刷新：清 L1 后走 L2 的删除重载（null marker 一并清除），新值回填 L1。
+// 世代快照在 local.Del **之后**捕获——Del 是刷新自身的一部分（推进世代），
+// 先捕后删会让本次刷新的回填永远被自己的 Del 放弃。快照之后 remote.Refresh
+// 的回源期间 L1 该 key 再被 Del（写后失效/广播驱逐）时，回填照常放弃。
 func (c *TwoLevelCache[T]) Refresh(ctx context.Context, key string) (*T, error) {
 	ctx = contextx.OrBackground(ctx)
 	if err := c.local.Del(ctx, key); err != nil {
 		twoLevelLog.Warn("two-level cache refresh local del failed", "key", key, logx.ErrKey, err)
 	}
 
+	snap := c.snapshotLocal(ctx, key)
 	v, err := c.remote.Refresh(ctx, key)
 	if err != nil || v == nil {
 		return v, err
 	}
-	c.backfillLocal(ctx, key, v)
+	c.backfillLocal(ctx, snap, key, v)
 	return v, nil
+}
+
+// l1Snapshot 是 backfillLocal 的世代守卫输入：L1 具备 InvalidationGuard
+// 能力且快照捕获成功时，回填走「世代未变才写」；能力缺失退回裸 Set；
+// 快照捕获失败放弃本次回填（宁缺不错）。
+type l1Snapshot struct {
+	gen     cache.Generation // present && usable 时有意义
+	present bool             // L1 实现 cache.InvalidationGuard
+	usable  bool             // GenerationSnapshot 捕获成功
+}
+
+// snapshotLocal 捕获 L1 世代快照（backfillLocal 的守卫输入）。调用时序：
+// 必须在 L2 读/回源**之前**（Get/GetOrLoad/MGet），或刷新自身的 local.Del
+// **之后**（Refresh）——见各自方法注释。
+func (c *TwoLevelCache[T]) snapshotLocal(ctx context.Context, key string) l1Snapshot {
+	if c.guard == nil {
+		return l1Snapshot{} // L1 无世代守卫能力 → 裸 Set 退化
+	}
+	gen, err := c.guard.GenerationSnapshot(ctx, key)
+	if err != nil {
+		// 快照失败（远端实现可能的 IO 错误；内存实现恒 nil）：无法判定
+		// 世代 ⇒ 本次守卫回填放弃——不写比写旧值安全，下次读重新走 L2。
+		twoLevelLog.Warn("two-level cache generation snapshot failed", "key", key, logx.ErrKey, err)
+		return l1Snapshot{present: true}
+	}
+	return l1Snapshot{gen: gen, present: true, usable: true}
 }
 
 // backfillLocal 回填 L1（best-effort，契约要求失败不阻断返回已取到的
 // 数据）。TTL 使用 L1 自身配置的默认策略——L1 比 L2 短寿是两级缓存的
 // 预期形态，由构造 LocalCache 时配置。
-func (c *TwoLevelCache[T]) backfillLocal(ctx context.Context, key string, v *T) {
-	if err := c.local.Set(ctx, key, v); err != nil {
-		twoLevelLog.Warn("two-level cache local backfill failed", "key", key, logx.ErrKey, err)
+//
+// 世代守卫（2026-12-02 第七轮审计·数据族 条目 1，pkg/cache InvalidationGuard
+// 可选能力接口）：snap.usable 时改经 SetIfUnchanged 条件写入——L2 读/回源
+// 期间 L1 该 key 被 Del/覆盖写（写后失效、广播驱逐、其他实例失效）时世代
+// 已推进，放弃回填。组合层的两级竞态形态：L2 的回填守卫正确放弃后，旧值
+// 若仍被裸 Set 灌进 L1，L1 命中短路 L2，陈旧值存活整个 L1 TTL 且 bus 驱逐
+// 不会再来——本守卫封死该形态（回归见 l1_guard_test.go）。
+//
+// 退化口径：L1 不具备 InvalidationGuard（纯 Cache[T]）时退回裸 Set——
+// 残余竞态窗口与修复前一致（能力缺失是 L1 的事实，不是组合层引入的偏差；
+// 需要守卫语义时给 L1 用 LocalCache）。快照捕获失败（snap.present 且
+// !snap.usable）放弃本次回填：宁缺不错，下次读重新走 L2 自愈。
+func (c *TwoLevelCache[T]) backfillLocal(ctx context.Context, snap l1Snapshot, key string, v *T) {
+	if !snap.present {
+		if err := c.local.Set(ctx, key, v); err != nil {
+			twoLevelLog.Warn("two-level cache local backfill failed", "key", key, logx.ErrKey, err)
+		}
+		return
+	}
+	if !snap.usable {
+		return
+	}
+	written, err := c.guard.SetIfUnchanged(ctx, key, v, snap.gen)
+	if err != nil {
+		twoLevelLog.Warn("two-level cache guarded backfill failed", "key", key, logx.ErrKey, err)
+		return
+	}
+	if !written {
+		twoLevelLog.Debug("two-level cache backfill skipped: L1 invalidated during L2 read", "key", key)
 	}
 }

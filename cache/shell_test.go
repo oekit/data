@@ -110,3 +110,47 @@ func TestEvictPolicyConstIdentity(t *testing.T) {
 		t.Fatal("取值须与源包 iota 序一致（FIFO 缺省 0 / LRU 1）")
 	}
 }
+
+// TestInvalidationGuardIdentity pkg v0.68.x 新增的世代守卫能力（2026-12-02
+// 第七轮审计·数据族 条目 1 的导出形态 + 条目 4b 的 DefaultNullTTL 转发）：
+// 门面 alias 与源包类型完全同一（双向赋值）；DefaultNullTTL 与源包同一
+// 常量值——空值缓存默认 TTL 双端单源（redisx 侧同值收编由 redisx 仓钉）。
+func TestInvalidationGuardIdentity(t *testing.T) {
+	fwd := pkgcache.NewLocalCache(pkgcache.LocalConfig[int]{})
+	defer func() { _ = fwd.Close(context.Background()) }()
+
+	// LocalCache 实现 InvalidationGuard：源包接口 ↔ 门面接口双向同一。
+	var igSrc pkgcache.InvalidationGuard[int] = fwd
+	testsame.Assert[cache.InvalidationGuard[int]](igSrc)
+	var igShell cache.InvalidationGuard[int] = fwd
+	testsame.Assert[pkgcache.InvalidationGuard[int]](igShell)
+
+	// Generation 非泛型句柄类型：两个方向的赋值都成立即同一类型。
+	testsame.Assert[cache.Generation](pkgcache.Generation(0))
+	testsame.Assert[pkgcache.Generation](cache.Generation(0))
+
+	// DefaultNullTTL：var 转发同一常量值。
+	if cache.DefaultNullTTL != pkgcache.DefaultNullTTL {
+		t.Fatal("cache.DefaultNullTTL 与源包不是同一常量值")
+	}
+	if cache.DefaultNullTTL != time.Minute {
+		t.Fatalf("DefaultNullTTL 应为 1 分钟（双端单源基线），got %v", cache.DefaultNullTTL)
+	}
+
+	// 行为冒烟：世代快照 → 守卫写入走门面类型同样可用（条件写入门面
+	// 侧可探测，twolevel 的 L1 回填消费面）。
+	gen, err := fwd.GenerationSnapshot(context.Background(), "k")
+	if err != nil {
+		t.Fatalf("GenerationSnapshot: %v", err)
+	}
+	written, err := fwd.SetIfUnchanged(context.Background(), "k", ptr(7), gen)
+	if err != nil || !written {
+		t.Fatalf("SetIfUnchanged（世代未变应放行）: got (%v, %v)", written, err)
+	}
+	if written2, _ := fwd.SetIfUnchanged(context.Background(), "k", ptr(8), gen); written2 {
+		t.Fatal("写入后同快照再写必须放弃（世代已推进）")
+	}
+}
+
+// ptr 泛型指针 helper（本文件多个身份测试共用）。
+func ptr[T any](v T) *T { return &v }
