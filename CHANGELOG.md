@@ -1,5 +1,9 @@
 
 
+## [v0.26.1] — 2026-12-01
+
+- fix(cache): 门面壳补 pkg/cache.GetExOrGet 转发——门面跟版税漏跟（pkg v0.67.0 新增导出）
+
 ## [v0.26.0] — 2026-12-01
 
 - **BREAKING**（refactor）：cached.BloomChecker.Add 签名改 (bool, error)（2026-12-01 数据族审计条目 1，data#353）——对齐 redisx.BloomFilter.Add（BF.ADD）逐字同形：此前单 error 签名使「redisx.BloomFilter 天然满足」声明为假、README 装配示例编译不过；bool=是否新写入（编排不消费）。附编译期钉子 var _ BloomChecker = (*redisx.BloomFilter)(nil) 防签名再漂移。迁移：接口实现方的 Add 补 bool 返回值
