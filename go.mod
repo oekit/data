@@ -9,7 +9,7 @@ require (
 	github.com/oekit/gormx v0.16.1
 	github.com/oekit/logx v0.14.0
 	github.com/oekit/pkg v0.69.0
-	github.com/oekit/redisx v0.16.11
+	github.com/oekit/redisx v0.16.12
 	github.com/redis/go-redis/v9 v9.24.1
 	gorm.io/gorm v1.31.2
 )
