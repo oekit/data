@@ -8,9 +8,12 @@ import (
 	src "github.com/oekit/pkg/cache/cachetest"
 )
 
-// Run 跑完整契约场景（10 个子测试；第 10 场景 refresh_source_not_configured
+// Run 跑完整契约场景（11 个子测试；第 10 场景 refresh_source_not_configured
 // 为 2026-12-02 第七轮审计·数据族 条目 2 新增——未配置回源时 Refresh 必须
-// fail-fast，redisx#215 口径的跨后端钉）。
+// fail-fast，redisx#215 口径的跨后端钉；第 11 场景 backfill_vs_write_invalidation
+// 为同轮 Lane-2 条目 6 新增——回填 vs 写后失效竞态的跨实现仲裁，4 个嵌套
+// 交错子场景：Del / 覆盖写 / null marker 路径落在 Source 执行中 + 无失效
+// 负向控制）。本壳只做转发，场景语义以源包为准。
 func Run[T any](t *testing.T, c Contract[T], factory func(t *testing.T, source pkgcache.SourceFunc[T]) pkgcache.CacheAside[T]) {
 	src.Run(t, c, factory)
 }
