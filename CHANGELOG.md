@@ -1,5 +1,11 @@
 
 
+## [v0.26.2] — 2026-12-04
+
+- fix(twolevel): L1 回填接入世代守卫——写后失效不被在途回源在组合层击穿（#371，第七轮审计 Lane2 P1；InvalidationGuard 能力探测、缺失退裸 Set 注明残余窗口；L2 守卫放弃后 L1 不再灌旧值）；随车 remoteMGet 收编 cache.GetExOrGet 单源 + cache 壳补 DefaultNullTTL/InvalidationGuard 跟版 + cachetest 第 11 场景接入（#380）
+
+关联问题单：data#371。
+
 ## [v0.26.1] — 2026-12-01
 
 - fix(cache): 门面壳补 pkg/cache.GetExOrGet 转发——门面跟版税漏跟（pkg v0.67.0 新增导出）
