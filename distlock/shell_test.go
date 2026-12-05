@@ -59,3 +59,12 @@ func TestPkgDistlockContractIdentity(t *testing.T) {
 	l := distlock.NewRedisLocker(nil)
 	testsame.Assert[pkgdistlock.Locker](l) // 门面 Locker 即 pkg 契约 Locker
 }
+
+// TestOptionSymbols_FollowSource v0.19.0 新选项的门面转发钉：这里用编译期
+// 类型断言证明壳转发的是源包选项类型（新增选项漏跟时至少编译期或本测试红）。
+// 写法用「带类型元素的切片字面量」而非 `var _ T = ...`——后者会被
+// staticcheck QF1011 判冗余类型声明（编译期检查效力相同）。
+func TestOptionSymbols_FollowSource(t *testing.T) {
+	var _ = []redisxdistlock.SemaphoreOption{distlock.WithSemaphorePrefix("quota")}
+	var _ = []redisxdistlock.RedisLockerOption{distlock.WithRetryJitter(0.3)}
+}

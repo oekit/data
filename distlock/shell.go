@@ -69,3 +69,11 @@ var WithSemaphoreAutoRenew = src.WithSemaphoreAutoRenew
 var WithSemaphoreRenewInterval = src.WithSemaphoreRenewInterval
 var WithSemaphoreMaxAutoRenew = src.WithSemaphoreMaxAutoRenew
 var WithSemaphoreLogger = src.WithSemaphoreLogger
+
+// WithSemaphorePrefix 给信号量全部 Redis 键加命名空间前缀（redisx v0.19.0）：
+// 有效键 = prefix=="" ? key : prefix+":"+key（空串/未设置 = 不加前缀）。
+var WithSemaphorePrefix = src.WithSemaphorePrefix
+
+// WithRetryJitter 把 Lock 重试间隔打散到 interval×(1±ratio)（redisx v0.19.0）：
+// ratio=0（默认）无抖动；ratio>0 时单次等待按剩余 timeout 截断。
+var WithRetryJitter = src.WithRetryJitter
