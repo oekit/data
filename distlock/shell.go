@@ -31,6 +31,10 @@ var ErrLockNotHeld = src.ErrLockNotHeld
 
 // ErrGuardClosed 防爆破锁已 Close（redisx/distlock guard.go）：关停后的实例不得复用。
 var ErrGuardClosed = src.ErrGuardClosed
+
+// ErrKeyNotClusterSafe 信号量键形态在 Cluster/Ring 下无法与 owner 键同 slot
+// （redisx v0.18.0）：key 含 '}' 且无有效 {tag}（或空 key）——改用可镜像形态。
+var ErrKeyNotClusterSafe = src.ErrKeyNotClusterSafe
 var WithLock = src.WithLock
 var NewRedisLocker = src.NewRedisLocker
 var NewSemaphore = src.NewSemaphore

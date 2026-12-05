@@ -19,6 +19,9 @@ func TestTypeIdentity(t *testing.T) {
 	if !errors.Is(distlock.ErrLockTimeout, redisxdistlock.ErrLockTimeout) {
 		t.Fatal("ErrLockTimeout 应与源包同一")
 	}
+	if !errors.Is(distlock.ErrKeyNotClusterSafe, redisxdistlock.ErrKeyNotClusterSafe) {
+		t.Fatal("ErrKeyNotClusterSafe 应与源包同一（redisx v0.18.0 新增哨兵）")
+	}
 
 	l := distlock.NewRedisLocker(nil)
 	testsame.Assert[redisxdistlock.Locker](l) // 源接口满足
