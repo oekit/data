@@ -264,8 +264,8 @@ func TestCreateBloomAddInFlight_ConcurrentReadDoesNotPoisonCache(t *testing.T) {
 	}
 
 	close(bf.release)
-	if err := <-createDone; err != nil {
-		t.Fatalf("Create: %v", err)
+	if cerr := <-createDone; cerr != nil {
+		t.Fatalf("Create: %v", cerr)
 	}
 
 	// 放行后失效已清掉旧值（以及并发读窗口可能写下的 marker）：
@@ -304,8 +304,8 @@ func TestCreateBloomAddInFlight_FreshIDNotStuckNotFound(t *testing.T) {
 	_, _ = cr.GetByID(ctx, 9)
 
 	close(bf.release)
-	if err := <-createDone; err != nil {
-		t.Fatalf("Create: %v", err)
+	if cerr := <-createDone; cerr != nil {
+		t.Fatalf("Create: %v", cerr)
 	}
 
 	before := repo.count("GetByID")
@@ -340,8 +340,8 @@ func TestCreateBloomAddFailureStillInvalidates(t *testing.T) {
 		t.Fatalf("预热 GetByID = %v, %v", warm, err)
 	}
 
-	if err := cr.Create(ctx, &user{ID: 7, Name: "new"}); err != nil {
-		t.Fatalf("Create（bloom 故障不应阻断写）: %v", err)
+	if cerr := cr.Create(ctx, &user{ID: 7, Name: "new"}); cerr != nil {
+		t.Fatalf("Create（bloom 故障不应阻断写）: %v", cerr)
 	}
 	if eventIndex(events, "bloom:add:7") < 0 {
 		t.Fatalf("应尝试补录 bloom，events = %v", events)

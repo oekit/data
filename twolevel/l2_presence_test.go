@@ -181,8 +181,8 @@ func TestRefreshDropsL1WhenL2DeletedDuringSource(t *testing.T) {
 
 	<-db.entered // Refresh 已清 L1、L2 删除重载中的 Source 阻塞
 	db.set(2)
-	if err := remoteB.Del(ctx, "k"); err != nil {
-		t.Fatalf("remoteB.Del: %v", err)
+	if derr := remoteB.Del(ctx, "k"); derr != nil {
+		t.Fatalf("remoteB.Del: %v", derr)
 	}
 	close(db.release)
 
