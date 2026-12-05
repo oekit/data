@@ -226,7 +226,7 @@ func TestSetWithTTLPropagatesToBothLevels(t *testing.T) {
 }
 
 // Del 双删两级，顺序必须先远端后本地：
-// 远端失败时本地已删，读路径回填的是远端旧值（短窗口，TTL 兜底）；
+// 远端失败时本地已删，读路径回填的是远端旧值（窗口为 L2 剩余 TTL）；
 // 反序则本地旧值会活过整个 L1 TTL。
 func TestDelDeletesRemoteBeforeLocal(t *testing.T) {
 	var events []string

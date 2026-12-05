@@ -16,8 +16,10 @@
 //     自然过期（改一行即全表列表失效，代价是列表命中率换一致性）。
 //     GetOne/List 的负结果在后端实现 cache.HitGetter 时写负标记防
 //     穿透（GetEx 的 hit=true/value=nil 即「确定不存在」，条目 TTL
-//     兜底；经本仓储的写操作 bump 版本即失效）；后端不具备该能力
-//     （SingleFlightCache/RedisCache 当前形态）时负结果每次回源。
+//     兜底；经本仓储的写操作 bump 版本即失效）；当前仅 LocalCache
+//     直接具备该能力——包了 SingleFlightCache 后能力不外露，
+//     RedisCache 既不实现 HitGetter 又拒绝 nil 写入，这些后端的负结果
+//     每次回源。
 //     ForUpdate 读永不缓存。Exists/Count/GetByCondition 永远直通。
 //   - 事务安全：CachedRepository 实现 TxRepository——RunInTx 事务内
 //     的写操作只收集失效清单，提交成功后统一执行失效（嵌套事务同样
