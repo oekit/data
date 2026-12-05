@@ -11,19 +11,33 @@ import (
 // 本文件是事务路径职责（#179 拆分）：装饰器的事务包装（RunInTx）与
 // 事务内的记账视图（txCollector），提交后的统一失效 applyCollected。
 
+// ErrTxUnsupported 是「底层仓储不具备事务能力」的可识别哨兵（F5）。
+//
+// CachedRepository 为满足 crud.TxRepository 契约始终实现 RunInTx /
+// GetByIDForUpdate，但真正的事务能力来自被装饰的仓储：底层未实现
+// crud.TxRepository 时，事务入口返回包裹本哨兵的错误（errors.Is 可判），
+// 不再到运行期才以一段不可分类的文案失败。构造器**不**对非 Tx 仓储
+// fail-fast：Get/List/Create/Update 等非事务用法完全合法（仓内既有
+// 用例亦依赖该兼容面，bench/colon 等假仓储即非 Tx），拒绝会让「只用
+// 装饰器缓存、不用事务」的消费方无法装配。需要事务语义时请换用实现
+// crud.TxRepository 的仓储（gormrepo.NewGormRepository 默认具备）。
+var ErrTxUnsupported = errors.New("cached: 底层仓储未实现 crud.TxRepository，事务能力不可用")
+
 // RunInTx 事务包装：fn 收到的事务仓储把写操作记录进失效清单，
 // 提交成功后统一失效（先删实体键后 bump 版本）；回滚不失效。
 // 事务内的读操作直通事务仓储（保证读到事务内状态，缓存只会是旧的）。
+//
+// 底层仓储未实现 crud.TxRepository 时返回 ErrTxUnsupported（不执行 fn）。
 func (r *CachedRepository[T, ID]) RunInTx(ctx context.Context, fn func(repo crud.Repository[T, ID]) error) error {
 	txRepo, ok := r.cfg.repo.(crud.TxRepository[T, ID])
 	if !ok {
-		return errors.New("cached: 底层仓储未实现 TxRepository，无法开启事务")
+		return errors.Wrapf(ErrTxUnsupported, "cached: RunInTx 无法开启事务（底层仓储 %T 未实现 crud.TxRepository）", r.cfg.repo)
 	}
 	tw := &txCollector[T, ID]{outer: r}
 	err := txRepo.RunInTx(ctx, func(txRepo crud.Repository[T, ID]) error {
 		innerTx, ok := txRepo.(crud.TxRepository[T, ID])
 		if !ok {
-			return errors.New("cached: 事务内仓储未实现 TxRepository")
+			return errors.Wrapf(ErrTxUnsupported, "cached: 事务内仓储 %T 未实现 crud.TxRepository", txRepo)
 		}
 		tw.rebind(txRepo, innerTx)
 		return fn(tw)
@@ -51,10 +65,12 @@ func (r *CachedRepository[T, ID]) RunInTx(ctx context.Context, fn func(repo crud
 
 // GetByIDForUpdate 行锁读直通：锁读的语义就是"拿最权威的数据"，
 // 过缓存既拿不到锁还会读到旧值。
+//
+// 底层仓储未实现 crud.TxRepository 时返回 ErrTxUnsupported。
 func (r *CachedRepository[T, ID]) GetByIDForUpdate(ctx context.Context, id ID) (*T, error) {
 	txRepo, ok := r.cfg.repo.(crud.TxRepository[T, ID])
 	if !ok {
-		return nil, errors.New("cached: 底层仓储未实现 TxRepository")
+		return nil, errors.Wrapf(ErrTxUnsupported, "cached: GetByIDForUpdate 不可用（底层仓储 %T 未实现 crud.TxRepository）", r.cfg.repo)
 	}
 	return txRepo.GetByIDForUpdate(ctx, id)
 }
