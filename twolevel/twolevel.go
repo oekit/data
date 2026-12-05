@@ -254,8 +254,8 @@ func (c *TwoLevelCache[T]) Exists(ctx context.Context, key string) (bool, error)
 // Source 旧值**，组合层若照常灌 L1，旧值同样存活整个 L1 TTL 且 L2 已无
 // 该键（后续 bus 驱逐不会再来）。因此 L1 回填后再向 L2 探测一次存在性：
 // 不存在则撤销本次 L1 回填（local.Del）并照常返回已取到的值——本次读的
-// 返回值语义不变，被约束的是缓存。探测只发生在「L1 miss → L2 回源
-// 返回」路径；L1 命中零额外开销。L2 null marker 也算存在（Exists 口径），
+// 返回值语义不变，被约束的是缓存。探测只发生在「L1 miss → L2 返回真值」
+// 路径；L1 命中零额外开销。L2 null marker 也算存在（Exists 口径），
 // 负缓存不受影响。探测失败按「存在」处理（无法确认缺失时不误删）。
 func (c *TwoLevelCache[T]) GetOrLoad(ctx context.Context, key string) (*T, error) {
 	ctx = contextx.OrBackground(ctx)
