@@ -21,3 +21,29 @@ jobs:
       # 且 CI 的 go-version 必须与 go.mod 的 go 指令**成对**（否则最低支持版本从未被验证）；
       # 业务层地板口径见 matrix-tools（基础层钉 1.24 / 业务层 1.24-1.26 均可 / tracing 豁免）。
       go-version: '1.26'
+
+  # 真实 Redis 集成测试（build tag integration）：twolevel 的跨实例失效广播
+  # （真实 pub/sub 订阅握手与投递）、DelBatch 批量广播、L2 旁路失效下 v0.27.0
+  # 的 L1 回填复核（F3），以及 rediscache 门面在真 Redis 上的序列化/读穿/
+  # NullMarker 往返。单测全部跑 miniredis，这些平台语义必须单独钉住。
+  # 测试侧 REDIS_ADDR/REDIS_DB 缺省 127.0.0.1:6379 / 4；无 service 时整组 Skip。
+  # action 版本与 .github 复用工作流 go-ci.yml 对齐（checkout@v7 / setup-go@v7）。
+  integration:
+    name: Integration (real Redis)
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+      - name: Test (build tag integration)
+        env:
+          REDIS_ADDR: '127.0.0.1:6379'
+          GOWORK: 'off'
+        run: go test -tags=integration ./twolevel/ ./rediscache/ -count=1 -v
