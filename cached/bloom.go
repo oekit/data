@@ -122,6 +122,13 @@ func (r *CachedRepository[T, ID]) bloomGate(ctx context.Context, id ID) bool {
 // 在 Create / BatchCreate 与事务提交路径调用（Update/Delete 不动 bloom——
 // 只增不减的过滤器对已存在元素重复 Add 无害但对语义无益）。
 //
+// **调用顺序契约（F2）：必须在 invalidate 之前**。失效会先删缓存条目再
+// 让查询版本脱离，若 bloom 尚未登记该 ID，两者之间的点读会被 bloomGate
+// 判「绝对不存在」并写下 null marker；补录完成后 marker 仍活到 NullTTL，
+// 已落库的新行持续 ErrNotFound。先补录再失效让窗口内的 miss 回源（存在
+// 性已登记），且失效会清掉窗口内可能写下的 marker。bloomAdd 失败不阻止
+// 后续 invalidate（失败方向安全：缓存失效优先）。
+//
 // 后端具备 BloomMAdder 批量能力时一次往返写入全部元素，否则退化为逐个
 // Add（#187：BatchCreate N 个实体不该付 N 次 Redis 往返）。
 //

@@ -14,7 +14,18 @@ import (
 // 六条写方法的「作用域解析 + report + invalidate」尾串统一收口为
 // afterWrite（#179），失效与上报的实现在本文件末尾。
 
-// afterWrite 写路径尾串收口（#179）：写库成功后统一做「作用域解析 + 失效」。
+// afterWrite 写路径尾串收口（#179）：写库成功后统一做「bloom 补录 +
+// 作用域解析 + 失效」。
+//
+// **顺序：bloomAdd 先于 invalidate（F2）**。失效会删实体键并（经版本
+// bump）让旧条目脱离当前键空间；若 bloom 补录在后，两者之间形成一个
+// 「缓存已删、bloom 仍无该 ID」的窗口——窗口内的 GetByID 被 bloomGate
+// 判「绝对不存在」，直接走 (nil, nil) 并在后端写下 null marker；
+// bloomAdd 完成后 marker 不会因此消失，已落库的新行被 ErrNotFound 直到
+// NullTTL 到期（防穿透部件自己制造了数据消失窗口）。先补录存在性再推进
+// 失效：窗口内 miss 仍会回源（bloom 已登记），而失效完成时标记/旧值一并
+// 被清掉。bloomAdd 失败也**不跳过** invalidate（fail-safe 方向：缓存
+// 失效优先，错误经 onError op="bloom" 上报）。
 //
 // 作用域解析失败 ⇒ 无法定位该删哪个键 ⇒ 跳过失效并上报 op="scope"
 // （TTL 兜底）；写操作本身已成功，不因此报错（报错会让调用方以为写失败
@@ -27,12 +38,6 @@ import (
 // （bloom 只增不减，Create 是新 ID 的唯一补录点，错过即被 bloomGate
 // 判「绝对不存在」且永不自愈）。
 func (r *CachedRepository[T, ID]) afterWrite(ctx context.Context, ids []ID, addToBloom bool) {
-	scope, err := r.scope(ctx)
-	if err != nil {
-		r.report(ctx, "scope", nil, err)
-	} else {
-		r.invalidate(ctx, scope, ids)
-	}
 	if addToBloom {
 		if r.cfg.bloom != nil && len(ids) == 0 {
 			// 防御性上报（#210）：构造期 fail-fast 已拦截「bloom 开启但无 ID
@@ -42,8 +47,15 @@ func (r *CachedRepository[T, ID]) afterWrite(ctx context.Context, ids []ID, addT
 			// 族口径：跳过 bloomAdd 没有任何兜底，必须可观测）。
 			r.report(ctx, "bloom", nil, errors.New("cached: 写路径取不到实体 ID，新实体无法补录布隆（点读将被前置门判为不存在）"))
 		}
+		// 先登记存在性（失败也继续走失效，见函数注释的顺序论证）。
 		r.bloomAdd(ctx, ids)
 	}
+	scope, err := r.scope(ctx)
+	if err != nil {
+		r.report(ctx, "scope", nil, err)
+		return
+	}
+	r.invalidate(ctx, scope, ids)
 }
 
 // Create 写库后删实体键（预置主键的 Create 之前可能已有 null marker，

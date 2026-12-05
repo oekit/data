@@ -232,11 +232,17 @@ func (t *txCollector[T, ID]) GetByIDForUpdate(ctx context.Context, id ID) (*T, e
 }
 
 // applyCollected 提交成功后的统一失效。
+//
+// 顺序与 afterWrite 对齐（F2）：先生成物补录 bloom、再推进失效。反序
+// （先 invalidate 后 bloomAdd）会在提交完成到 bloomAdd 之间留下「缓存
+// 已删、bloom 无该 ID」的窗口——窗口内点读被前置门判「绝对不存在」并
+// 写下 null marker，bloomAdd 后 marker 仍活到 NullTTL，事务创建的新行
+// 被误判 NotFound。bloomAdd 失败不跳过 invalidate（错误经 onError 上报）。
 func (r *CachedRepository[T, ID]) applyCollected(ctx context.Context, scope string, t *txCollector[T, ID]) {
 	t.mu.Lock()
 	ids := t.ids
 	created := t.created
 	t.mu.Unlock()
-	r.invalidate(ctx, scope, ids)
 	r.bloomAdd(ctx, created)
+	r.invalidate(ctx, scope, ids)
 }
