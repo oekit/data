@@ -1,5 +1,9 @@
 
 
+## [v0.27.0] — 2026-12-05
+
+- fix: R6 深度审计修复——F1（P0）具名 string 主键缺省解码 panic（reflect 安全转换 + 具名/内建 float 补全）；F2 Bloom 补录先于写后失效，堵 null marker 毒化窗口；F3 twolevel L1 回填后复核 L2 在场（只失效 L2 时撤销 L1 写入）；F5 非 Tx 底层仓储返回哨兵 ErrTxUnsupported（非事务 CRUD 保持可用）；F10 Bloom typed-nil 装配期拒绝；F6 gormx 壳补 IntSoftDeleteAlive/Removed；F12 README/doc 事实清扫（九子包/Batch→Pipeline/cachetest 15 场景/失效窗口 24h/负缓存口径）。
+
 ## [v0.26.2] — 2026-12-04
 
 - fix(twolevel): L1 回填接入世代守卫——写后失效不被在途回源在组合层击穿（#371，第七轮审计 Lane2 P1；InvalidationGuard 能力探测、缺失退裸 Set 注明残余窗口；L2 守卫放弃后 L1 不再灌旧值）；随车 remoteMGet 收编 cache.GetExOrGet 单源 + cache 壳补 DefaultNullTTL/InvalidationGuard 跟版 + cachetest 第 11 场景接入（#380）
