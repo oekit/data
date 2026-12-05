@@ -77,6 +77,12 @@ func NewRepository[T any, ID comparable](repo crud.Repository[T, ID], newCache C
 	for _, o := range opts {
 		o(&cfg)
 	}
+	// 构造期 typed-nil 复核（F10）：WithBloomFilter 已在选项入口拒绝，这里
+	// 再按配置终态兜底一次（防御未来新增的 cfg 写入路径）。cfg.bloom 未配置
+	// 时为真 nil（合法：不开启），typed nil 才是错误。
+	if cfg.bloom != nil && isNilInterface(cfg.bloom) {
+		panic("cached: NewRepository 装配期拒绝：WithBloomFilter 收到 typed-nil（接口非 nil、内部指针为 nil）——首个点读将在 bloomGate 处 nil 解引用")
+	}
 	// 构造期键段立约（#285）：prefix/typ 是写死进每一个键的静态段，含
 	// ':' 即与键分层分隔符不可区分（前缀 "a:b"+typ "c" 与前缀 "a"+typ
 	// "b:c" 拼出同一 typePrefix，跨实体串键）——装配期即 panic（同本

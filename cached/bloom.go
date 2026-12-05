@@ -2,7 +2,23 @@ package cached
 
 import (
 	"context"
+	"reflect"
 )
+
+// isNilInterface 判定接口值是否为 nil 或 typed nil（内部值属于可 nil 的
+// Kind 且反射值为 nil）。typed nil 的接口 `iface != nil` 为 true，普通
+// nil 检查放行后在调用方法时才解引用崩溃；构造期 fail-fast 必须用它。
+func isNilInterface(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return rv.IsNil()
+	}
+	return false
+}
 
 // BloomChecker 是布隆过滤器的最小接口（redisx.BloomFilter 天然满足，
 // 测试可注入 fake）。
@@ -57,7 +73,15 @@ type BloomMAdder interface {
 //
 // bloom 读失败 fail-open 放行仓储（fail-closed 会错杀真数据，绝不接受）；
 // 读写异常均经 WithOnError 上报（op="bloom"）。
+//
+// bf 为 nil 或 **typed nil**（接口非 nil、内部指针为 nil，如
+// `var f *redisx.BloomFilter; WithBloomFilter(f)`）时构造期 panic：
+// typed nil 会让 cfg.bloom != nil 的构造期检查通过，首个点读在
+// bloomGate/Exists 处 nil 解引用崩溃——距装配点远且无现场（F10）。
 func WithBloomFilter[T any, ID comparable](bf BloomChecker) CachedOption[T, ID] {
+	if isNilInterface(bf) {
+		panic("cached: WithBloomFilter 的 bf 不得为 nil（含 typed-nil：接口非 nil、内部指针为 nil）——否则首个点读在 bloomGate 处 nil 解引用，装配期即拒绝")
+	}
 	return func(c *config[T, ID]) { c.bloom = bf }
 }
 

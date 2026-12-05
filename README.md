@@ -212,7 +212,10 @@ users, err := repo.GetByIDs(ctx, []int64{1, 2, 3})
 ```go
 import "github.com/oekit/redisx"
 
-bf, _ := redisCli.NewBloomFilter(ctx, "cached:user:bloom", 0.001, 1_000_000)
+bf, err := redisCli.NewBloomFilter(ctx, "cached:user:bloom", 0.001, 1_000_000)
+if err != nil {
+    return err // 构造失败必须在装配期暴露，不得把 nil/半初始化过滤器传给 WithBloomFilter
+}
 repo := cached.NewRepository[User, int64](rawRepo, factory,
     cached.WithID[User, int64](idOf),
     cached.WithBloomFilter[User, int64](bf), // 回源前先问布隆，"绝对不存在"零仓储调用
