@@ -112,3 +112,51 @@ func TestNewRepositoryWithoutBloomToleratesMissingIDAccessor(t *testing.T) {
 		t.Fatalf("Create（未开 bloom 时缺 ID 访问器必须保持合法降级）: %v", err)
 	}
 }
+
+// nilBloom 是可为 nil 的 BloomChecker 实现（模拟 redisx.BloomFilter 指针）。
+type nilBloom struct{ items map[string]bool }
+
+func (b *nilBloom) Exists(ctx context.Context, item string) (bool, error) {
+	return b.items[item], nil
+}
+func (b *nilBloom) Add(ctx context.Context, item string) (bool, error) {
+	b.items[item] = true
+	return true, nil
+}
+
+// TestWithBloomFilterTypedNilPanics（F10）：接口非 nil、内部指针为 nil 的
+// typed-nil 必须在构造期拒绝——普通 `bf != nil` 检查放行后，首个点读在
+// bloomGate/Exists 处 nil 解引用。
+func TestWithBloomFilterTypedNilPanics(t *testing.T) {
+	repo := newFakeRepo[user](func(u *user) int64 { return u.ID }, nil)
+
+	mustPanic := func(name string, fn func()) {
+		t.Helper()
+		defer func() {
+			if recover() == nil {
+				t.Fatalf("%s: typed-nil bloom 必须在装配期 fail-fast panic", name)
+			}
+		}()
+		fn()
+	}
+
+	var typedNil *nilBloom // 非 nil 接口值，内部指针 nil
+	mustPanic("WithBloomFilter typed-nil", func() {
+		cached.NewRepository[user, int64](repo, userCacheFactory,
+			cached.WithID[user, int64](func(u *user) int64 { return u.ID }),
+			cached.WithBloomFilter[user, int64](typedNil))
+	})
+	mustPanic("WithBloomFilter 未注入 nil", func() {
+		cached.NewRepository[user, int64](repo, userCacheFactory,
+			cached.WithID[user, int64](func(u *user) int64 { return u.ID }),
+			cached.WithBloomFilter[user, int64](nil))
+	})
+
+	// 正常指针不受影响。
+	bf := &nilBloom{items: map[string]bool{}}
+	if cr := cached.NewRepository[user, int64](repo, userCacheFactory,
+		cached.WithID[user, int64](func(u *user) int64 { return u.ID }),
+		cached.WithBloomFilter[user, int64](bf)); cr == nil {
+		t.Fatal("合法 bloom 装配不得被误伤")
+	}
+}

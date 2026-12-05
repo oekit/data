@@ -71,9 +71,11 @@ func WithID[T any, ID comparable](fn func(*T) ID) CachedOption[T, ID] {
 // decode：键段字符串 → ID）。
 //
 // 缺省编解码：string 直通；全部整型走十进制（与 v0.13 及之前 int64 时代
-// 的键格式完全兼容）。其余 comparable 类型（复合键、自定义结构等）的
-// 键往返不可逆，必须显式注入——否则 source 解析键时报错（fail-fast，
-// 不会静默错回源）。
+// 的键格式完全兼容）；浮点按 fmt %v 编码、strconv 按类型宽度解码。具名
+// 标量类型（type UserID string/int64/float64 等）同样支持——解码经
+// reflect 写入目标类型，不依赖类型断言。其余 comparable 类型（复合键、
+// 自定义结构等）的键往返不可逆，必须显式注入——否则 source 解析键时报错
+// （fail-fast，不会静默错回源）。
 //
 // encode 产物是单个键段，不得含 ':'（#285）：键按 ':' 分层，含 ':' 的
 // ID 段与相邻段不可区分（scope "a"+ID "b:c" ≡ scope "a:id:b"+ID "c"，

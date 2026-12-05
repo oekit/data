@@ -2,7 +2,23 @@ package cached
 
 import (
 	"context"
+	"reflect"
 )
+
+// isNilInterface 判定接口值是否为 nil 或 typed nil（内部值属于可 nil 的
+// Kind 且反射值为 nil）。typed nil 的接口 `iface != nil` 为 true，普通
+// nil 检查放行后在调用方法时才解引用崩溃；构造期 fail-fast 必须用它。
+func isNilInterface(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return rv.IsNil()
+	}
+	return false
+}
 
 // BloomChecker 是布隆过滤器的最小接口（redisx.BloomFilter 天然满足，
 // 测试可注入 fake）。
@@ -57,7 +73,15 @@ type BloomMAdder interface {
 //
 // bloom 读失败 fail-open 放行仓储（fail-closed 会错杀真数据，绝不接受）；
 // 读写异常均经 WithOnError 上报（op="bloom"）。
+//
+// bf 为 nil 或 **typed nil**（接口非 nil、内部指针为 nil，如
+// `var f *redisx.BloomFilter; WithBloomFilter(f)`）时构造期 panic：
+// typed nil 会让 cfg.bloom != nil 的构造期检查通过，首个点读在
+// bloomGate/Exists 处 nil 解引用崩溃——距装配点远且无现场（F10）。
 func WithBloomFilter[T any, ID comparable](bf BloomChecker) CachedOption[T, ID] {
+	if isNilInterface(bf) {
+		panic("cached: WithBloomFilter 的 bf 不得为 nil（含 typed-nil：接口非 nil、内部指针为 nil）——否则首个点读在 bloomGate 处 nil 解引用，装配期即拒绝")
+	}
 	return func(c *config[T, ID]) { c.bloom = bf }
 }
 
@@ -121,6 +145,13 @@ func (r *CachedRepository[T, ID]) bloomGate(ctx context.Context, id ID) bool {
 // bloomAdd 把新 born 的实体 ID 写入 bloom（best-effort，失败上报不阻断）。
 // 在 Create / BatchCreate 与事务提交路径调用（Update/Delete 不动 bloom——
 // 只增不减的过滤器对已存在元素重复 Add 无害但对语义无益）。
+//
+// **调用顺序契约（F2）：必须在 invalidate 之前**。失效会先删缓存条目再
+// 让查询版本脱离，若 bloom 尚未登记该 ID，两者之间的点读会被 bloomGate
+// 判「绝对不存在」并写下 null marker；补录完成后 marker 仍活到 NullTTL，
+// 已落库的新行持续 ErrNotFound。先补录再失效让窗口内的 miss 回源（存在
+// 性已登记），且失效会清掉窗口内可能写下的 marker。bloomAdd 失败不阻止
+// 后续 invalidate（失败方向安全：缓存失效优先）。
 //
 // 后端具备 BloomMAdder 批量能力时一次往返写入全部元素，否则退化为逐个
 // Add（#187：BatchCreate N 个实体不该付 N 次 Redis 往返）。

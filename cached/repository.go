@@ -22,6 +22,11 @@ import (
 // 与 crud.TxRepository[T, ID]。可直接作为 crud.NewBaseService 的仓储入参
 // ——事务路径经类型断言自动启用，失效在提交后执行。
 // ID 为实体主键类型（int64 自增 / string 文本主键等，见 crud.Repository）。
+//
+// 事务能力取决于底层仓储（F5）：底层实现 crud.TxRepository 时 RunInTx /
+// GetByIDForUpdate 直通其事务语义；未实现时装饰器仍可用于非事务 CRUD，
+// 但两个事务入口返回包裹 ErrTxUnsupported 的错误（errors.Is 可判），
+// 不会静默降级为无事务执行。
 type CachedRepository[T any, ID comparable] struct {
 	cfg    config[T, ID]
 	entity cache.CacheAside[T]
@@ -51,6 +56,12 @@ func assertRepositoryContract[T any, ID comparable]() {
 // 不留「nil 在使用期才 panic、距装配点远且无现场」的坑。构造器只返回
 // 指针不留 error（保持既有签名不破坏消费方），因此以 panic 承载装配期
 // 契约。与 NewQueryCache「任意为 nil 构造期即拒绝」的口径一致。
+//
+// 非 Tx 仓储的裁决（F5）：底层未实现 crud.TxRepository **不**在构造期
+// 拒绝——Get/List/Create 等非事务用法合法，强行 panic 会破坏「只用缓存
+// 装饰器、不用事务」的既有装配（仓内 bench/colon 假仓储即此类）。改为
+// 事务入口返回 ErrTxUnsupported（见 txcollector.go 与类型文档），
+// 需要事务时换实现 TxRepository 的仓储。
 func NewRepository[T any, ID comparable](repo crud.Repository[T, ID], newCache CacheFactory[T], opts ...CachedOption[T, ID]) *CachedRepository[T, ID] {
 	if repo == nil {
 		panic("cached: NewRepository 的底层仓储 repo 不得为 nil——装配期即暴露，否则首个使用点才 nil panic 且无装配现场")
@@ -65,6 +76,12 @@ func NewRepository[T any, ID comparable](repo crud.Repository[T, ID], newCache C
 	}
 	for _, o := range opts {
 		o(&cfg)
+	}
+	// 构造期 typed-nil 复核（F10）：WithBloomFilter 已在选项入口拒绝，这里
+	// 再按配置终态兜底一次（防御未来新增的 cfg 写入路径）。cfg.bloom 未配置
+	// 时为真 nil（合法：不开启），typed nil 才是错误。
+	if cfg.bloom != nil && isNilInterface(cfg.bloom) {
+		panic("cached: NewRepository 装配期拒绝：WithBloomFilter 收到 typed-nil（接口非 nil、内部指针为 nil）——首个点读将在 bloomGate 处 nil 解引用")
 	}
 	// 构造期键段立约（#285）：prefix/typ 是写死进每一个键的静态段，含
 	// ':' 即与键分层分隔符不可区分（前缀 "a:b"+typ "c" 与前缀 "a"+typ

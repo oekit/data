@@ -99,7 +99,7 @@ func (r *CachedRepository[T, ID]) encodeIDSegment(id ID) (string, error) {
 }
 
 // decodeID 键段字符串 → ID。解码器在构造期解析一次（见 resolveIDDecoder），
-// 缺省支持 string 直通与全部整型（十进制，按类型宽度限定防溢出）；
+// 缺省支持 string 直通、全部整型（十进制）与浮点（按类型宽度）；
 // 其余类型 fail-fast 报错并指路 WithIDCodec——绝不猜测性回源
 // （错解码 = 查错行，比报错严重得多）。
 func (r *CachedRepository[T, ID]) decodeID(s string) (ID, error) {
@@ -107,10 +107,10 @@ func (r *CachedRepository[T, ID]) decodeID(s string) (ID, error) {
 }
 
 // resolveIDDecoder 构造期解析键段解码器（#181）：显式 WithIDCodec 优先；
-// 缺省按 ID 类型一次性选定解码闭包——精确内建类型（string 与全部内建
-// 整型）走 strconv + 直接断言的免反射快路径，具名整型退回 reflect 装箱
-// （行为与历史一致，仅省去每次 TypeOf/Kind 解析），其余类型 fail-fast
-// 报错并指路 WithIDCodec。
+// 缺省按 ID 类型一次性选定解码闭包——精确内建类型（string、全部整型与
+// 浮点）走 strconv + 直接断言的免反射快路径，具名标量经 reflect 赋值
+// 装箱（行为与历史一致，仅省去每次 TypeOf/Kind 解析），其余类型
+// fail-fast 报错并指路 WithIDCodec。
 func resolveIDDecoder[T any, ID comparable](decode func(string) (ID, error)) func(string) (ID, error) {
 	if decode != nil {
 		return decode
@@ -207,12 +207,37 @@ func resolveIDDecoder[T any, ID comparable](decode func(string) (ID, error)) fun
 			}
 			return any(v).(ID), nil
 		}
+	case float32:
+		return func(s string) (ID, error) {
+			v, err := strconv.ParseFloat(s, 32)
+			if err != nil {
+				return zero, errors.Wrapf(err, "cached: 键段 %q 解析为 %s 失败", s, t)
+			}
+			return any(float32(v)).(ID), nil
+		}
+	case float64:
+		return func(s string) (ID, error) {
+			v, err := strconv.ParseFloat(s, 64)
+			if err != nil {
+				return zero, errors.Wrapf(err, "cached: 键段 %q 解析为 %s 失败", s, t)
+			}
+			return any(v).(ID), nil
+		}
 	}
-	// 具名整型（type UserID int64 等）退回 reflect 路径：类型与宽度在
-	// 构造期已定，仅保留每次装箱（行为与历史完全一致）。
+	// 具名标量（type UserID string / type OrderID int64 / type Ratio float64
+	// 等）退回 reflect 赋值路径：类型与宽度在构造期已定，仅保留每次装箱。
+	// **不得**把解析结果直接 `any(v).(ID)`——动态类型是内建标量而静态
+	// 类型是具名类型，类型断言必失败并 panic（type UserID string 在首次
+	// 缓存 miss 的 source 解码处即炸）；先用 SetString/SetInt/SetUint/
+	// SetFloat 写入目标类型，再取 Interface()，动态类型才是 ID。
+	// 不可解码的 Kind（结构体/复合键等）保持错误路径，指路 WithIDCodec。
 	switch t.Kind() {
 	case reflect.String:
-		return func(s string) (ID, error) { return any(s).(ID), nil }
+		return func(s string) (ID, error) {
+			out := reflect.New(t).Elem()
+			out.SetString(s)
+			return out.Interface().(ID), nil
+		}
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		return func(s string) (ID, error) {
 			v, err := strconv.ParseInt(s, 10, t.Bits())
@@ -231,6 +256,16 @@ func resolveIDDecoder[T any, ID comparable](decode func(string) (ID, error)) fun
 			}
 			out := reflect.New(t).Elem()
 			out.SetUint(v)
+			return out.Interface().(ID), nil
+		}
+	case reflect.Float32, reflect.Float64:
+		return func(s string) (ID, error) {
+			v, err := strconv.ParseFloat(s, t.Bits())
+			if err != nil {
+				return zero, errors.Wrapf(err, "cached: 键段 %q 解析为 %s 失败", s, t)
+			}
+			out := reflect.New(t).Elem()
+			out.SetFloat(v)
 			return out.Interface().(ID), nil
 		}
 	default:
