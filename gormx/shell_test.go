@@ -70,3 +70,21 @@ func TestPaginateSmoke(t *testing.T) {
 			resp.Total, len(resp.Items), resp.Page, resp.PageSize, resp.Pages)
 	}
 }
+
+// TestIntSoftDeleteConstants 壳补导出常量（F6）：编译期类型同一 + 值与
+// 源包逐项一致（转发而非重定义）。
+func TestIntSoftDeleteConstants(t *testing.T) {
+	// 编译期：门面常量可赋给源包类型（类型同一，非新类型）。
+	testsame.Assert[gormxsrc.IntSoftDelete](gormx.IntSoftDeleteAlive)
+	testsame.Assert[gormxsrc.IntSoftDelete](gormx.IntSoftDeleteRemoved)
+
+	if gormx.IntSoftDeleteAlive != gormxsrc.IntSoftDeleteAlive {
+		t.Fatalf("IntSoftDeleteAlive = %v, want 与源包一致 %v", gormx.IntSoftDeleteAlive, gormxsrc.IntSoftDeleteAlive)
+	}
+	if gormx.IntSoftDeleteRemoved != gormxsrc.IntSoftDeleteRemoved {
+		t.Fatalf("IntSoftDeleteRemoved = %v, want 与源包一致 %v", gormx.IntSoftDeleteRemoved, gormxsrc.IntSoftDeleteRemoved)
+	}
+	if gormx.IntSoftDeleteAlive != 0 || gormx.IntSoftDeleteRemoved != 1 {
+		t.Fatalf("取值 = (%v, %v), want (0, 1)", gormx.IntSoftDeleteAlive, gormx.IntSoftDeleteRemoved)
+	}
+}

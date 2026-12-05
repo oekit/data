@@ -27,6 +27,13 @@ type SingletonRepo[T Model] = src.SingletonRepo[T]
 type SoftDeleteModel = src.SoftDeleteModel
 type TXFunc = src.TXFunc
 
+// IntSoftDelete 的取值常量（源包 intsoftdelete.go）：与类型 alias 配套，
+// 缺了它们消费方无法在门面命名空间内表达「未删/已删」。
+const (
+	IntSoftDeleteAlive   = src.IntSoftDeleteAlive
+	IntSoftDeleteRemoved = src.IntSoftDeleteRemoved
+)
+
 var ErrAdvisoryLockUnsupported = src.ErrAdvisoryLockUnsupported
 var InTransactionContext = src.InTransactionContext
 var IsBusyErr = src.IsBusyErr
