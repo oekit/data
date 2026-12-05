@@ -15,13 +15,20 @@
 //     已失效旧值灌进 L1：L1 命中短路 L2，陈旧值存活整个 L1 TTL 且 bus
 //     驱逐不会再来。L1 不具备该能力（纯 Cache[T]）时退回裸 Set，残余
 //     竞态窗口见 backfillLocal 注释；
+//   - L1 回填复核 L2 在场（F3）：L2 回源返回真值后先回填 L1，再经
+//     remote.Exists 复核 L2 是否仍有该键——其他实例在 Source 期间只失效
+//     了 L2（L2 回填守卫放弃落盘、但仍返回 Source 旧值）时，撤销本次 L1
+//     写入（local.Del），本次读的返回值不变。探测只发生在「L1 miss →
+//     L2 返回真值」的加载路径（L1 命中零额外开销）；null marker 算存在，
+//     负缓存不受影响；
 //   - Set/SetWithTTL 写穿两级；SetWithTTL 的显式 TTL 同时作用于 L1 与
 //     L2（否则 L1 长驻会吞掉显式短 TTL 的过期语义）；
 //   - Del/DelBatch 双删两级，顺序固定先远端后本地：远端失败时本地已删，
 //     读路径回填的是远端旧值（短窗口，TTL 兜底）；反序则本地旧值会活过
 //     整个 L1 TTL；
 //   - Refresh 走 L2 删除重载（marker 一并清除），新值回填 L1（世代快照
-//     在刷新自身的 local.Del 之后捕获，见 Refresh 注释）。
+//     在刷新自身的 local.Del 之后捕获，见 Refresh 注释；L2 在场复核与
+//     GetOrLoad 同口径）。
 //
 // # Bus 失效广播（多实例部署必备）
 //

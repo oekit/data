@@ -248,6 +248,15 @@ func (c *TwoLevelCache[T]) Exists(ctx context.Context, key string) (bool, error)
 // 广播驱逐）时，回填经 InvalidationGuard.SetIfUnchanged 放弃，旧值不再
 // 灌进 L1（此前裸 Set 会把「L2 回填已被守卫正确放弃」的旧值复活整个
 // L1 TTL 窗口：L1 命中短路 L2，bus 驱逐也不会再来）。
+//
+// L2 在场复核（F3）：L2 侧回填守卫只保护 L2——Source 执行期间其他实例
+// 只失效了 L2（旁路 Del / 本实例广播未覆盖），L2 正确放弃回填并**返回
+// Source 旧值**，组合层若照常灌 L1，旧值同样存活整个 L1 TTL 且 L2 已无
+// 该键（后续 bus 驱逐不会再来）。因此 L1 回填后再向 L2 探测一次存在性：
+// 不存在则撤销本次 L1 回填（local.Del）并照常返回已取到的值——本次读的
+// 返回值语义不变，被约束的是缓存。探测只发生在「L1 miss → L2 回源
+// 返回」路径；L1 命中零额外开销。L2 null marker 也算存在（Exists 口径），
+// 负缓存不受影响。探测失败按「存在」处理（无法确认缺失时不误删）。
 func (c *TwoLevelCache[T]) GetOrLoad(ctx context.Context, key string) (*T, error) {
 	ctx = contextx.OrBackground(ctx)
 	v, err := c.local.Get(ctx, key)
@@ -260,7 +269,7 @@ func (c *TwoLevelCache[T]) GetOrLoad(ctx context.Context, key string) (*T, error
 	if err != nil || v == nil {
 		return v, err
 	}
-	c.backfillLocal(ctx, snap, key, v)
+	c.backfillLocalChecked(ctx, snap, key, v)
 	return v, nil
 }
 
@@ -358,6 +367,10 @@ func (c *TwoLevelCache[T]) remoteMGet(ctx context.Context, keys []string) (map[s
 // 世代快照在 local.Del **之后**捕获——Del 是刷新自身的一部分（推进世代），
 // 先捕后删会让本次刷新的回填永远被自己的 Del 放弃。快照之后 remote.Refresh
 // 的回源期间 L1 该 key 再被 Del（写后失效/广播驱逐）时，回填照常放弃。
+//
+// L2 在场复核与 GetOrLoad 同口径（F3）：L2 回源期间其他实例只删了 L2
+// （本实例广播未覆盖）时，L2 回填守卫放弃落盘却仍返回 Source 旧值——L1
+// 不得因此持有该旧值，回填后复核 L2 不存在即撤销 L1 写入。
 func (c *TwoLevelCache[T]) Refresh(ctx context.Context, key string) (*T, error) {
 	ctx = contextx.OrBackground(ctx)
 	if err := c.local.Del(ctx, key); err != nil {
@@ -369,7 +382,7 @@ func (c *TwoLevelCache[T]) Refresh(ctx context.Context, key string) (*T, error) 
 	if err != nil || v == nil {
 		return v, err
 	}
-	c.backfillLocal(ctx, snap, key, v)
+	c.backfillLocalChecked(ctx, snap, key, v)
 	return v, nil
 }
 
@@ -432,4 +445,30 @@ func (c *TwoLevelCache[T]) backfillLocal(ctx context.Context, snap l1Snapshot, k
 	if !written {
 		twoLevelLog.Debug("two-level cache backfill skipped: L1 invalidated during L2 read", "key", key)
 	}
+}
+
+// backfillLocalChecked 在回填 L1 后复核 L2 是否仍有该 key（F3）；L2 已
+// 无该键（其他实例在 Source 执行期间只失效了 L2、或 L2 回填守卫放弃落盘）
+// 时撤销本次 L1 写入——否则 Source 旧值会存活整个 L1 TTL，而 L2 已空、
+// 后续广播驱逐不会再来。本次读的返回值不受影响（调用方照常拿到 Source
+// 产物），被约束的是缓存。
+//
+// 探测使用 Cache 接口既有的 Exists（null marker 计存在，负缓存不受影响）；
+// 每个「L1 miss → L2 返回真值」路径一次额外往返。探测失败按「存在」处理：
+// 无法确认缺失时不误删刚回填的值（L2 故障期的正确性由读降级承担）。
+func (c *TwoLevelCache[T]) backfillLocalChecked(ctx context.Context, snap l1Snapshot, key string, v *T) {
+	c.backfillLocal(ctx, snap, key, v)
+	ok, err := c.remote.Exists(ctx, key)
+	if err != nil {
+		twoLevelLog.Warn("two-level cache remote presence probe failed", "key", key, logx.ErrKey, err)
+		return
+	}
+	if ok {
+		return
+	}
+	if err := c.local.Del(ctx, key); err != nil {
+		twoLevelLog.Warn("two-level cache local drop after remote miss failed", "key", key, logx.ErrKey, err)
+		return
+	}
+	twoLevelLog.Debug("two-level cache backfill dropped: L2 no longer holds key", "key", key)
 }

@@ -146,7 +146,16 @@ func (f *fakeRemote) GetOrLoad(ctx context.Context, key string) (*int, error) {
 	if f.source == nil {
 		return nil, nil
 	}
-	return f.source(ctx, key)
+	out, err := f.source(ctx, key)
+	if err != nil || out == nil {
+		return out, err
+	}
+	// CacheAside 契约：GetOrLoad 命中 Source 后回填远端（F3 的 L2 在场
+	// 复核依赖该语义；此前的 fake 只返回不回填，不是合格实现）。
+	f.mu.Lock()
+	f.store[key] = *out
+	f.mu.Unlock()
+	return out, nil
 }
 func (f *fakeRemote) Refresh(ctx context.Context, key string) (*int, error) {
 	if err := f.Del(ctx, key); err != nil {
