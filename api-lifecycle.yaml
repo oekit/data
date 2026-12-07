@@ -57,12 +57,12 @@ packages:
   # ── Stable（2 个）：有真实跨 org 下游 + 近几个 minor 已定型 ──
   - pkg: cache
     level: Stable
-    since: v0.4.0
-    reason: "门面壳：re-export 自 github.com/oekit/pkg/cache（类型/函数同一：泛型 type alias + 薄包装转发）。实测消费方：oekit 工作区 0 个仓/0 处 import；跨 org 实测 1 个仓（yi-nology/argus-service，12 处 import、0 处测试；matrix-tools 台账 data=1 与此一致）。近三个 minor（v0.25–v0.27）零 breaking，最近一次壳 breaking 是 v0.21.0 的 Option→CheckerOption 改名（已公告、下游机械改名即可），此后仅 additive（v0.26.1 补 GetExOrGet 转发）——接口面已定型。"
+    since: v0.22.0
+    reason: "门面壳：re-export 自 github.com/oekit/pkg/cache（类型/函数同一：泛型 type alias + 薄包装转发）。实测消费方：oekit 工作区 0 个仓/0 处 import；跨 org 实测 1 个仓（yi-nology/argus-service，12 处 import、0 处测试；matrix-tools 台账 data=1 与此一致）。近三个 minor（v0.25–v0.27）零 breaking，最近一次壳 breaking 是 v0.21.0 的 Option→CheckerOption 改名（已公告、下游机械改名即可），此后仅 additive（v0.26.1 补 GetExOrGet 转发）——接口面已定型，承诺自最后 breaking 的下一发布版 v0.22.0 起算。"
   - pkg: gormx
     level: Stable
-    since: v0.5.0
-    reason: "门面壳：re-export 自 github.com/oekit/gormx（类型/函数同一：泛型 type alias + 薄包装转发）。实测消费方：oekit 工作区 0 个仓/0 处 import；跨 org 实测 1 个仓（yi-nology/argus-service 的 internal/storage/store_impl_task_create.go 与 store_impl_reposetting.go，2 处 import、0 处测试；matrix-tools 台账 data=1 与此一致）。近三个 minor（v0.25–v0.27）零 breaking，v0.27.0 仅补 IntSoftDelete 常量（additive）；最近一次壳 breaking 是 v0.20.0 移除 OpenPureGoSQLite（已公告并给出 gormx/sqlitedrv 迁移路径），此后判据面未再动——接口面已定型。"
+    since: v0.21.0
+    reason: "门面壳：re-export 自 github.com/oekit/gormx（类型/函数同一：泛型 type alias + 薄包装转发）。实测消费方：oekit 工作区 0 个仓/0 处 import；跨 org 实测 1 个仓（yi-nology/argus-service 的 internal/storage/store_impl_task_create.go 与 store_impl_reposetting.go，2 处 import、0 处测试；matrix-tools 台账 data=1 与此一致）。近三个 minor（v0.25–v0.27）零 breaking，v0.27.0 仅补 IntSoftDelete 常量（additive）；最近一次壳 breaking 是 v0.20.0 移除 OpenPureGoSQLite（已公告并给出 gormx/sqlitedrv 迁移路径），此后判据面未再动——接口面已定型，承诺自最后 breaking 的下一发布版 v0.21.0 起算。"
 
   # ── Experimental（11 个）：internal / 契约套件 / 零消费或演进中 ──
   - pkg: .
