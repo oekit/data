@@ -11,6 +11,8 @@
 // 自动继承，errors.Is 跨包判定与 etcdx 后端一致（#195）。依赖地板必须钉在
 // 迁移提交之后（v0.14.1 是迁移前最后一个 tag，勿回退）；契约由
 // shell_test.go 的 TestPkgDistlockContractIdentity 机器钉住。
+//
+// 生命周期: Experimental
 package distlock
 
 import src "github.com/oekit/redisx/distlock"

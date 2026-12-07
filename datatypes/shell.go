@@ -14,6 +14,8 @@
 //
 // 失败语义与源包一致：非法 JSON、不可序列化值、非文本来源都显式返回
 // error（不吞零值）；NULL 列 Scan 回 nil 零值，与显式写入的空集合可区分。
+//
+// 生命周期: Experimental
 package datatypes
 
 import src "github.com/oekit/gormx/datatypes"
