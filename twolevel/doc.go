@@ -57,4 +57,6 @@
 // 上述一切「失效窗口有界 + TTL 兜底」的论证都建立在 **L1/L2 TTL 均为有限值**
 // 之上：LocalCache 的 TTL=0 表示永不过期——多实例部署下丢失一条失效
 // 广播，该键的 L1 陈旧就不再有界。两级缓存场景禁止 TTL=0。
+//
+// 生命周期: Experimental
 package twolevel

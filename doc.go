@@ -30,4 +30,6 @@
 // 门面跟版约定：九个壳子包在源仓新增导出符号时需同步（dependabot 只升
 // pin 不补壳）；接口与契约的实现演进以源仓 README 为准；cached/twolevel
 // 的演进以本仓 README 为准。
+//
+// 生命周期: Experimental
 package data

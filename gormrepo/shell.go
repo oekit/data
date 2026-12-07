@@ -22,6 +22,8 @@
 //	    }),
 //	    gormrepo.WithScopeRequired[Project](), // fail-closed
 //	)
+//
+// 生命周期: Experimental
 package gormrepo
 
 import (

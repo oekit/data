@@ -62,4 +62,6 @@
 //
 // Source 由装饰器注入是刻意的：null marker 防穿透与 singleflight
 // 防击穿都长在后端缓存的 GetOrLoad 里，装饰器必须借道它回源。
+//
+// 生命周期: Experimental
 package cached
