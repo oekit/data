@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/oekit/concurrency/async"
 	"github.com/oekit/logx"
@@ -18,6 +19,14 @@ var twoLevelLog = logx.Delegating("cache-twolevel")
 // busVersion 是广播消息格式版本：字段演进时递增，旧实例遇到未知版本
 // 按 keys 语义尽力处理（当前仅 v1）。
 const busVersion = 1
+
+// busHealthProbeInterval 是订阅健康探测的缺省周期（data#409）。
+//
+// 为什么需要：go-redis 的 PubSub 持**独立连接**，不随父 client.Close()
+// 关闭——关闭顺序倒置（宿主先关 client、twolevel 后关）时，订阅循环在后台
+// 静默重连失败（只有 go-redis 内部日志），L1 失效广播**永久死亡**：各实例的
+// 陈旧 L1 值存活整个 TTL，观测面零信号。探测把「静默死亡」变成可见信号。
+const busHealthProbeInterval = 30 * time.Second
 
 // busMessage 是失效广播的消息体：一批被失效的缓存键。
 type busMessage struct {
@@ -40,6 +49,9 @@ type busMessage struct {
 type Bus struct {
 	client  *redisx.Client
 	channel string
+	// healthProbeInterval 是订阅健康探测周期（data#409）；≤0 时取缺省
+	// busHealthProbeInterval。internal 测试可缩短它以免拖慢用例。
+	healthProbeInterval time.Duration
 }
 
 // busSubscription 是一次 acquire 得到的独立订阅：生命周期只属于发起
@@ -52,6 +64,11 @@ type busSubscription struct {
 	// 「僵尸订阅」（#185）——busSub 字段不复位会让 Start 幂等检查永远
 	// 读到死订阅，L1 失效广播永久死亡且无信号。
 	ctx context.Context
+	// channel 是本订阅的频道名（仅用于健康探测的日志定位）。
+	channel string
+	// ping 是底层连接的健康探测钩子（data#409）：nil 表示不探测
+	// （测试装配与无 client 场景）。
+	ping func(ctx context.Context) error
 }
 
 // dead 订阅是否已被自身 ctx 结束（父 ctx 取消或 release 已执行）。
@@ -61,6 +78,52 @@ func (s *busSubscription) dead() bool {
 		return true
 	default:
 		return false
+	}
+}
+
+// watchHealth 定期探测订阅的底层连接健康（data#409）。
+//
+// 探测失败只 WARN **不自愈**：父 client 已关闭时重订阅同样失败（连接池已
+// 死，PubSub 重连必然被拒），真正的修复是**关闭顺序**——先 Close 缓存（停
+// 订阅）再关 client。瞬时网络故障由 go-redis 的 Channel 自带重连兜住
+// （本探测只留痕，不干预）。
+//
+// 两种失败分档留痕：
+//   - redis.ErrClosed：父 client 已被关闭 ⇒ 订阅**永久死亡**，L1 失效
+//     广播不再送达（陈旧 L1 值存活整个 TTL）——必须让值班看见；
+//   - 其它错误：瞬时不可达，go-redis 会自行重连，但留痕便于事后判读。
+func (s *busSubscription) watchHealth(ctx context.Context, interval time.Duration) {
+	if s.ping == nil || interval <= 0 {
+		return
+	}
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			// 关停路径上 ctx 已取消：不再探测（否则每次关停都刷一条
+			// "context canceled" 噪音 Warn）。
+			if ctx.Err() != nil {
+				return
+			}
+			err := s.ping(ctx)
+			if err == nil {
+				continue
+			}
+			if errors.Is(err, redis.ErrClosed) {
+				twoLevelLog.Warn(
+					"two-level bus subscription dead: parent redis client is closed — "+
+						"L1 invalidation broadcast stopped (close the cache BEFORE closing the client)",
+					"channel", s.channel, logx.ErrKey, err)
+				continue
+			}
+			twoLevelLog.Warn(
+				"two-level bus subscription unhealthy: ping failed — "+
+					"L1 invalidation broadcast may be degraded",
+				"channel", s.channel, logx.ErrKey, err)
+		}
 	}
 }
 
@@ -82,7 +145,15 @@ func (b *Bus) acquire(parent context.Context, onEvict func(key string)) (*busSub
 	ctx, cancel := context.WithCancel(parent)
 	pubsub := b.client.Subscribe(ctx, b.channel)
 
-	s := &busSubscription{pubsub: pubsub, cancel: cancel, ctx: ctx}
+	s := &busSubscription{
+		pubsub:  pubsub,
+		cancel:  cancel,
+		ctx:     ctx,
+		channel: b.channel,
+		ping: func(ctx context.Context) error {
+			return b.client.Ping(ctx).Err()
+		},
+	}
 	// ctx 取消（调用方 ctx 或 release 的 cancel）⇒ 订阅收尾；release 幂等。
 	// 收尾走 async.GoSafe（#169，与下一段订阅循环同口径，AGENTS.md 并发
 	// 硬规则：禁止裸 goroutine 起手）：release 里 pubsub.Close() 若 panic
@@ -90,6 +161,15 @@ func (b *Bus) acquire(parent context.Context, onEvict func(key string)) (*busSub
 	async.GoSafe(func() {
 		<-ctx.Done()
 		s.release()
+	})
+	// 健康探测（data#409）：定期 PING 底层 client，把「父 client 已关闭 ⇒
+	// 订阅静默死亡」从零信号变成 WARN。探测周期见 busHealthProbeInterval。
+	interval := b.healthProbeInterval
+	if interval <= 0 {
+		interval = busHealthProbeInterval
+	}
+	async.GoSafe(func() {
+		s.watchHealth(ctx, interval)
 	})
 	async.GoSafe(func() {
 		msgs := pubsub.Channel()
