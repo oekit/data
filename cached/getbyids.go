@@ -24,6 +24,10 @@ import (
 // 不会重复回源），绝不把 nil 实体塞进 map。
 // 单个 ID 的仓储硬错误不阻断其余 ID，
 // 以 errors.Join 聚合返回——调用方拿到「部分成功 + 聚合错误」。
+//
+// bloom 前置门在批量路径下**一次往返**问完（data#408）：缺席键逐个走
+// GetByID 时本会各付一次 BF.EXISTS，批量点读改为一次 MEXISTS 给出整批判定
+// （后端无 MExists 能力时逐个退化，语义不变）。
 func (r *CachedRepository[T, ID]) GetByIDs(ctx context.Context, ids []ID) (map[ID]*T, error) {
 	out := make(map[ID]*T, len(ids))
 	var errs []error
@@ -83,6 +87,20 @@ func (r *CachedRepository[T, ID]) GetByIDs(ctx context.Context, ids []ID) (map[I
 					}
 				}
 			}
+		}
+	}
+
+	// bloom 批量探测（data#408）：pending 批的 bloom 判定收敛为**一次**
+	// MEXISTS 往返，而不是逐 ID 一次 BF.EXISTS——冷启动/批量扫描场景下
+	// N 个未热 ID 原先是 N 次 Redis 往返（bloom 本意省 DB，却在批量路径上
+	// 把往返数放大 N 倍）。探测不可用（未开 bloom / 后端无 MExists 能力 /
+	// 探测失败）⇒ 逐 ID 退化，行为与本改动前逐字一致。
+	//
+	// 作用域解析失败时每个 GetByID 都直查仓储、根本不问 bloom ⇒ 不探测
+	// （省一次往返）。
+	if scopeErr == nil {
+		if verdict, ok := r.bloomBatchProbe(ctx, pending); ok {
+			ctx = withBloomVerdict(ctx, verdict)
 		}
 	}
 

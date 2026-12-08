@@ -110,6 +110,13 @@ func NewTwoLevelCache[T any](
 //
 // 注意：订阅错误本身不报错——go-redis 的订阅错误是异步的，Redis 不可达时
 // 循环会静默重连（Channel 自带重连）；可观测性靠 Bus 内部日志。
+//
+// 僵尸订阅的判定口径（两条，别混）：Start 的幂等检查只认「父 ctx 已取消」
+// （dead()），这是**订阅自身**结束的情形；「父 redis client 已关闭」是另一
+// 种死亡——订阅循环还活着、但底层连接池已死，重连必然失败，Start 的检查
+// 看不出来。该情形由 Bus 的健康探测兜底（data#409）：定期 PING，失败即
+// Warn（父 client 已关闭时是「订阅永久死亡」档），**不自愈**——连接池已死
+// 时重订阅同样失败，真正的修复是关闭顺序（见 Close 的硬契约）。
 func (c *TwoLevelCache[T]) Start(ctx context.Context) error {
 	ctx = contextx.OrBackground(ctx)
 	if c.bus == nil {
@@ -135,6 +142,13 @@ func (c *TwoLevelCache[T]) Start(ctx context.Context) error {
 // Close 关闭本实例自己的广播订阅（若有；共享同一 Bus 的其他实例不受
 // 影响，#140）并透传 L1 的 Close(ctx) error（Once 幂等，重复调用安全；
 // L1 不实现 Close 时为 no-op）。
+//
+// ⚠️ **关闭顺序硬契约（data#409）**：本方法必须**先于**底层 redis client 的
+// Close() 调用（或由父 ctx 取消驱动订阅收尾）。go-redis 的 PubSub 持独立
+// 连接、**不随**父 client.Close() 关闭：关闭顺序倒置（宿主先关 client、
+// twolevel 后关）时，订阅循环在后台静默重连失败——L1 跨实例失效广播
+// **永久死亡**，各实例的陈旧 L1 值存活整个 L1 TTL，观测面只剩健康探测的
+// 一条 Warn（不再有逐条驱逐信号）。这不是「降级」，是失效广播静默消失。
 //
 // 幂等分层（2026-11-28 治理波 B1 契约燃尽）：广播订阅段走状态复位
 // （release 内部 sync.Once + busSub 归 nil，可重复的 once——保 Close→Start

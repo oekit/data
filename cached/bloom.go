@@ -2,6 +2,7 @@ package cached
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 )
 
@@ -42,6 +43,17 @@ type BloomChecker interface {
 type BloomMAdder interface {
 	// MAdd 批量写入元素（只增不减）。
 	MAdd(ctx context.Context, items ...string) ([]bool, error)
+}
+
+// BloomMExister 是布隆过滤器的可选批量探测能力（redisx.BloomFilter 的
+// MExists 天然满足）：一次往返判断一批元素的「可能存在/绝对不存在」。
+//
+// 与 BloomMAdder 同模式：BloomChecker 刻意不含它以保持最小接口——运行时
+// 经类型断言探测，具备则批量、否则退化为逐个 Exists（data#408：批量点读
+// 路径的 BF.EXISTS 往返数从 N 收敛为 1）。
+type BloomMExister interface {
+	// MExists 批量判断元素：true = 可能存在（含误判），false = 一定不存在。
+	MExists(ctx context.Context, items ...string) ([]bool, error)
 }
 
 // WithBloomFilter 开启布隆防穿透前置门（可选件）：GetByID 回源前先问
@@ -134,12 +146,101 @@ func (r *CachedRepository[T, ID]) bloomGate(ctx context.Context, id ID) bool {
 	if r.bloomDown.Load() {
 		return false // #224：补录账本非空，bloom 不可信，直查库
 	}
+	// 批量探测结果优先（data#408）：批量点读路径已用一次 MEXISTS 给出判定
+	// ⇒ 不再逐 ID 付一次 BF.EXISTS 往返。语义与逐个 Exists **逐字一致**：
+	// 「可能存在」放行仓储、「绝对不存在」进 null marker 前置门；本批没探测
+	// 过的 ID（known=false）照旧走逐个 Exists。
+	if v := bloomVerdictFrom(ctx); v != nil {
+		if exists, known := v(r.bloomItem(id)); known {
+			return !exists
+		}
+	}
 	exists, err := r.cfg.bloom.Exists(ctx, r.bloomItem(id))
 	if err != nil {
 		r.report(ctx, "bloom", nil, err)
 		return false
 	}
 	return !exists
+}
+
+// bloomVerdictKey 是「bloom 批量探测结果」的 ctx 载体键（data#408）。
+//
+// 为什么走 ctx：SourceFunc 的签名只有 (ctx, key)，批量判定要在 source
+// 内部的 bloomGate 被看到，只能随 ctx 传递（缓存后端把 GetOrLoad 收到的
+// ctx 原样传给 SourceFunc）。载体是**只读**判定函数，并发调用安全。
+type bloomVerdictKey struct{}
+
+// bloomVerdict 按 bloom 元素（bloomItem）取判定：exists=true 表示「可能
+// 存在」，known=false 表示本批没探测过这个元素（调用方退回逐个 Exists）。
+//
+// 键用 bloom 元素字符串而非 ID：bloomVerdict 是**包级**类型（不带类型参数），
+// 而 bloom 判定本就以元素为对象（bloomItem(id)）——两侧同源。
+type bloomVerdict func(item string) (exists bool, known bool)
+
+// withBloomVerdict 把批量判定挂到 ctx 上（ctx 为 nil 时用 Background 兜底）。
+func withBloomVerdict(ctx context.Context, v bloomVerdict) context.Context {
+	if v == nil {
+		return ctx
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, bloomVerdictKey{}, v)
+}
+
+// bloomVerdictFrom 取 ctx 上的批量判定（无则 nil）。
+func bloomVerdictFrom(ctx context.Context) bloomVerdict {
+	if ctx == nil {
+		return nil
+	}
+	v, _ := ctx.Value(bloomVerdictKey{}).(bloomVerdict)
+	return v
+}
+
+// bloomBatchProbe 批量探测一批元素的 bloom 判定（data#408）。
+//
+// 返回 (verdict, ok)：ok=false 表示本批探测不可用（未开 bloom / 补录账本
+// 非空致 bloom 不可信 / 后端无 MExists 能力 / 探测失败）⇒ 调用方逐个退化，
+// 行为与本改动前逐字一致。
+//
+// 失败方向：**不短路**（fail-open）。bloom 误判「绝对不存在」会把真数据挡
+// 在门外（数据消失级），宁可多付 N 次 BF.EXISTS 往返也不能错杀。
+//
+// 探测范围：pending 批（缓存未命中的 ID）。已命中的 ID 不进批——它们不回源、
+// 根本不会问 bloom。
+func (r *CachedRepository[T, ID]) bloomBatchProbe(ctx context.Context, ids []ID) (bloomVerdict, bool) {
+	if r.cfg.bloom == nil || len(ids) == 0 {
+		return nil, false
+	}
+	if r.bloomDown.Load() {
+		return nil, false // #224：补录账本非空，bloom 不可信
+	}
+	me, ok := r.cfg.bloom.(BloomMExister)
+	if !ok {
+		return nil, false // 后端无批量探测能力 ⇒ 逐个 Exists
+	}
+	items := make([]string, 0, len(ids))
+	for _, id := range ids {
+		items = append(items, r.bloomItem(id))
+	}
+	exists, err := me.MExists(ctx, items...)
+	if err != nil {
+		r.report(ctx, "bloom", nil, err)
+		return nil, false
+	}
+	if len(exists) != len(ids) {
+		r.report(ctx, "bloom", nil, fmt.Errorf(
+			"cached: bloom MExists 返回 %d 项，期望 %d 项", len(exists), len(ids)))
+		return nil, false
+	}
+	verdict := make(map[string]bool, len(items))
+	for i, item := range items {
+		verdict[item] = exists[i]
+	}
+	return func(item string) (bool, bool) {
+		e, known := verdict[item]
+		return e, known
+	}, true
 }
 
 // bloomAdd 把新 born 的实体 ID 写入 bloom（best-effort，失败上报不阻断）。

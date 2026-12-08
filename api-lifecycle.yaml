@@ -28,10 +28,15 @@
 # 字段口径：
 #   - pkg：包路径（相对仓根；**根包写作 "."**；嵌套包用 / 分隔）。
 #   - level：三档级别之一，必须与该包 package doc 的「// 生命周期: <级别>」标记一致。
-#   - since：**当前级别**的承诺自哪一版起生效。本仓按「包/壳首次出现的已发布
-#     顶层 tag」取（复算方法见 docs/api-compat.md）：cache/cachetest v0.4.0，
-#     根包/其余门面壳 v0.5.0，cached v0.6.0，twolevel v0.7.0，
-#     gormrepo/datatypes v0.24.0。
+#   - since：**当前级别**的承诺自哪一版起生效。口径分两档（复算方法见
+#     docs/api-compat.md）：
+#     - Stable（**承诺起点**）= **最后一次 breaking 的下一发布版**——不是首发布
+#       版本/历史锚点。本仓 cache v0.22.0（最后 breaking v0.21.0 的下一发布
+#       版）、gormx v0.21.0（最后 breaking v0.20.0 的下一发布版）。
+#     - Experimental（不作兼容承诺）= 包/壳**首现**的已发布顶层 tag：cachetest
+#       v0.4.0，根包/其余门面壳 v0.5.0，cached v0.6.0，twolevel v0.7.0，
+#       gormrepo/datatypes v0.24.0。
+#     历史 breaking 记在 reason 里。
 #   - reason：定级理由，每条必填——定级是一份承诺，没有理由的承诺无从复核。
 #
 # 纪律：
