@@ -19,14 +19,14 @@ go get github.com/oekit/data@v0.28.0
 
 | 门面子包 | 能力 | 实现 |
 |---|---|---|
-| `cache` | 缓存接口（Cache/CacheAside/SourceFunc）+ LocalCache/SingleFlightCache + 键构造 + Checker；LocalCache 可选形状（pkg v0.16.0 起）：NoBackgroundSweep 无后台清扫 goroutine + CloneOnRead 读命中返回副本 + EvictPolicy 可选 LRU + GetEx 命中标志（新增能力以可选接口 Sweeper/HitGetter 外置，不破坏既有 Cache 接口）；Peek 非删除式读（pkg v0.23.0 起，可选接口 PeekGetter 外置——读到过期条目只算不命中、不删除它，stale-if-error 兜底需要那份过期真值留在表内，pkg#72） | [pkg](https://github.com/oekit/pkg) `cache/` |
+| `cache` | 缓存接口（Cache/CacheAside/SourceFunc）+ LocalCache/SingleFlightCache + 键构造 + Checker；LocalCache 可选形状（pkg v0.16.0 起）：NoBackgroundSweep 无后台清扫 goroutine + CloneOnRead 读命中返回副本 + EvictPolicy 可选 LRU + GetEx 命中标志（新增能力以可选接口 Sweeper/HitGetter 外置，不破坏既有 Cache 接口）；Peek 非删除式读（pkg v0.23.0 起，可选接口 PeekGetter 外置——读到过期条目只算不命中、不删除它，stale-if-error 兜底需要那份过期真值留在表内，pkg#72）；`KeyedEntry` 按 (cacheKey, mergeKey) 复合键存放的缓存条目（pkg v0.74.0 起转发） | [pkg](https://github.com/oekit/pkg) `cache/` |
 | `rediscache` | Redis 分布式缓存（CacheAside 的 Redis 后端） | [redisx](https://github.com/oekit/redisx) `cache/` |
 | `crud` | 框架无关 CRUD Service/仓储 | [gormx](https://github.com/oekit/gormx) `crud/` |
 | `gormrepo` | crud 仓储接口的 GORM 实现（`NewGormRepository` + 查询装饰器/scope fail-closed）+ `Repository`/`Query` 便捷别名 | [gormx](https://github.com/oekit/gormx) `gormrepo/` |
 | `datatypes` | 泛型 JSON 列类型（`JSONSlice[T]`/`JSONMap[K,V]`，Scan/Value + 方言 DDL） | [gormx](https://github.com/oekit/gormx) `datatypes/` |
 | `distlock` | 分布式锁（RedisLocker/WithLock/优雅降级/Renew 续期）+ Semaphore 信号量 + Lockout 防爆破锁 | [redisx](https://github.com/oekit/redisx) `distlock/` |
-| `gormx` | SQL/GORM 增强（Open/审计/OTel 插件/分页/单例仓储） | [gormx](https://github.com/oekit/gormx) |
-| `redisx` | Redis 客户端封装（String/Hash/List/Set/ZSet/Counter/BloomFilter/Pipeline/PubSub） | [redisx](https://github.com/oekit/redisx) |
+| `gormx` | SQL/GORM 增强（Open/审计/OTel 插件/分页/单例仓储）+ `UniqueAliveIndexSQL` 软删友好唯一索引 DDL 辅助（gormx v0.17.0，gormx#346） | [gormx](https://github.com/oekit/gormx) |
+| `redisx` | Redis 客户端封装（String/Hash/List/Set/ZSet/Counter/BloomFilter/Pipeline/PubSub）+ `ErrCrossSlotKeys` 分片跨 slot/分片哨兵（redisx v0.20.0，redisx#342） | [redisx](https://github.com/oekit/redisx) |
 | `cachetest` | CacheAside 实现契约测试套件（15 个场景：Run 主套件 11 个子测试 + RunWithClock 时钟驱动 4 个；另提供 Sweep/命中标志/读隔离/读提升/无后台 goroutine/SetNX/stale-if-error/Stats 等可选能力套件入口） | [pkg](https://github.com/oekit/pkg) `cache/cachetest/` |
 
 仅有的两个例外是本仓原生子包：**缓存读写编排**与**两级缓存组合**：
@@ -208,6 +208,12 @@ users, err := repo.GetByIDs(ctx, []int64{1, 2, 3})
 逐 ID 走点读缓存路径（SingleFlight 去重回源）；Redis 后端是 N 次往返，
 大批量场景自行控制批次大小。
 
+bloom 前置门在批量路径下**一次往返**问完（v0.28.0，#408）：缺席键逐个走
+GetByID 时本会各付一次 `BF.EXISTS`，批量点读收敛为一次 `MEXISTS` 给出整批
+判定（`cached.BloomMExister` 可选接口，`redisx.BloomFilter.MExists` 天然
+满足）；后端无该能力或探测失败时 fail-open 退回逐键 `Exists`，行为与此前
+逐字一致。
+
 ### bloom 防穿透（可选件，慎用）
 
 ```go
@@ -232,6 +238,11 @@ repo := cached.NewRepository[User, int64](rawRepo, factory,
 无法保证预热/旁路约束时开启 `cached.WithBloomVerifyOnMiss[User, int64]()`
 ——bloom 未命中时回源确认一次并在命中后异步补录，用一次读放大换正确性
 （对真正不存在的 ID 不再享受零仓储调用）。
+
+批量点读路径的 bloom 判定自 v0.28.0 起收敛为**单次往返**（#408）：整批
+缺席 ID 一次 `MEXISTS` 问完（`cached.BloomMExister` 可选接口），后端无该
+能力或探测失败 fail-open 退回逐键 `Exists`——批量路径不再把「bloom 省 DB」
+放大成 N 次 Redis 往返。
 
 ## twolevel：两级缓存 + 跨实例失效广播
 
@@ -277,6 +288,16 @@ repo := cached.NewRepository[User, int64](rawRepo, func(src cache.SourceFunc[Use
   下一次写路径广播驱逐或 TTL 兜底
 - 组合体跑过 `cachetest` 完整契约（int/string 双类型），组合不破坏任何
   跨实现语义
+- **关闭顺序硬契约（#409）**：必须**先关 `twolevel.Close`，再关底层
+  `redis.Client.Close`**（或由父 ctx 取消驱动订阅收尾）——go-redis 的
+  PubSub 持独立连接、不随父 client 关闭，顺序倒置时订阅循环在后台静默
+  重连失败：L1 跨实例失效广播**永久死亡**，各实例的陈旧 L1 值存活整个
+  L1 TTL——这不是「降级」，是失效广播静默消失
+- **Bus 健康探测（#409）**：订阅循环定期 PING 底层 client，失败分两档
+  Warn 留痕——`redis.ErrClosed` 为「订阅永久死亡」档（日志点明先关缓存
+  再关 client），其余错误为「瞬时不可达」档（go-redis 的 Channel 自带
+  重连兜住）。探测**不自愈**：只留痕、不重订阅（父 client 已关时重订阅
+  必然失败），真正的修复只有关闭顺序硬契约
 
 ## 边界
 
