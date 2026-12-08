@@ -21,6 +21,9 @@ type RedisClientOption = src.RedisClientOption
 type RedisClientOptionFunc = src.RedisClientOptionFunc
 type RedisConfig = src.RedisConfig
 
+// ErrCrossSlotKeys 分片客户端上多键 Pipeline.Del/Exists 跨 slot/分片时的排队期哨兵错误（redisx v0.20.0，redisx#342）。
+var ErrCrossSlotKeys = src.ErrCrossSlotKeys
+
 var NewClient = src.NewClient
 var NewClientFromAddr = src.NewClientFromAddr
 var NewClientFromClient = src.NewClientFromClient
