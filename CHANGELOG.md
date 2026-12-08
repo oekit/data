@@ -1,5 +1,9 @@
 
 
+## [v0.28.0] — 2026-12-08
+
+- feat(shells): 同步 pkg v0.74.0/gormx v0.17.0/redisx v0.20.0 地板与门面导出符号 KeyedEntry/UniqueAliveIndexSQL/ErrCrossSlotKeys（#411）; fix(twolevel): 父 client 先关时的僵尸订阅补健康探测与关闭顺序硬契约（#409）; perf(cached): 批量点读的 bloom 判定收敛为一次往返（#408）; feat(api-lifecycle): 接入 13 包 API 生命周期清单并统一 since 口径（#404/#405/#407）
+
 ## [v0.27.0] — 2026-12-05
 
 - fix: R6 深度审计修复——F1（P0）具名 string 主键缺省解码 panic（reflect 安全转换 + 具名/内建 float 补全）；F2 Bloom 补录先于写后失效，堵 null marker 毒化窗口；F3 twolevel L1 回填后复核 L2 在场（只失效 L2 时撤销 L1 写入）；F5 非 Tx 底层仓储返回哨兵 ErrTxUnsupported（非事务 CRUD 保持可用）；F10 Bloom typed-nil 装配期拒绝；F6 gormx 壳补 IntSoftDeleteAlive/Removed；F12 README/doc 事实清扫（九子包/Batch→Pipeline/cachetest 15 场景/失效窗口 24h/负缓存口径）。
