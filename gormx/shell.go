@@ -92,6 +92,9 @@ func LikeContains(s string) string { return src.LikeContains(s) }
 // LikePrefix 转义后包裹为 s%（前缀匹配）。
 func LikePrefix(s string) string { return src.LikePrefix(s) }
 
+// UniqueAliveIndexSQL 生成适用于 IntSoftDelete 的「仅约束未删除行」部分唯一索引 DDL（gormx v0.17.0，gormx#346）。
+var UniqueAliveIndexSQL = src.UniqueAliveIndexSQL
+
 // LikeSuffix 转义后包裹为 %s（后缀匹配）。
 func LikeSuffix(s string) string { return src.LikeSuffix(s) }
 
