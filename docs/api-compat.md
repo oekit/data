@@ -21,8 +21,8 @@
 
 | 包 | 级别 | since | 说明 |
 |---|---|---|---|
-| `cache` | Stable | v0.4.0 | 门面壳，re-export 自 `github.com/oekit/pkg/cache` |
-| `gormx` | Stable | v0.5.0 | 门面壳，re-export 自 `github.com/oekit/gormx` |
+| `cache` | Stable | v0.22.0 | 门面壳，re-export 自 `github.com/oekit/pkg/cache`（承诺起点＝最后 breaking v0.21.0 的下一发布版） |
+| `gormx` | Stable | v0.21.0 | 门面壳，re-export 自 `github.com/oekit/gormx`（承诺起点＝最后 breaking v0.20.0 的下一发布版） |
 | `.`（根包） | Experimental | v0.5.0 | 仅 doc.go 门面叙事，无导出符号 |
 | `cached` | Experimental | v0.6.0 | 本仓原生缓存读写编排（非壳） |
 | `cachetest` | Experimental | v0.4.0 | 门面壳，re-export 自 `github.com/oekit/pkg/cache/cachetest` |
@@ -39,8 +39,42 @@ Stable 承诺覆盖：导出符号的存在性、签名、文档化的可观测�
 符号、内部实现、日志文案的逐字措辞。0.x 阶段仓级 SemVer 允许 minor 带
 breaking；**Stable 包在生命周期清单下按更严的包级承诺执行**：同一 minor 内
 additive，跨 minor breaking 先降级公告。机制落地（v0.27.0）之前的历史变更不
-追溯判定；`since` 记录包/壳最早出现的已发布顶层 tag
-（`git log --diff-filter=A` + `git tag --contains` 过滤 `vX.Y.Z`）。
+追溯判定。
+
+`since` 的口径分两档（**两个概念不能混**）：
+
+- **Stable ⇒ 承诺起点**＝该包当前级别承诺自哪一版起生效＝**最后一次 breaking
+  的下一发布版**（**不是**首发布版本）。本仓 `cache` 的 since 是 **v0.22.0**
+  （最后 breaking v0.21.0 的下一发布版），不是首现版 v0.4.0；`gormx` 是
+  **v0.21.0**（最后 breaking v0.20.0 的下一发布版），不是首现版 v0.5.0。
+- **Experimental ⇒ 首现 tag**＝包/壳首次出现的已发布顶层 tag。Experimental
+  不作兼容承诺（随时可改可删可拆），`since` 记的只是「从哪一版起存在」，
+  没有「承诺窗口」可谈；本仓 `cachetest` v0.4.0、`crud`/`distlock`/
+  `rediscache`/`redisx`/`internal/testsame` v0.5.0、`gormrepo`/`datatypes`
+  v0.24.0 等均属此档。
+
+为什么 Stable 必须用「承诺起点」：把「已被 breaking 打断过的版本」划进当前
+级别的自宣承诺窗口，消费方据此以为 v0.21.0 那次壳改名仍受 Stable 承诺保护，
+实际早已不保护——而 CHANGELOG 的 `## [v0.21.0]` 是实证。复算方法（找出该包
+**最后一次 breaking** 的发布版，取其下一发布版）：
+
+```sh
+# 1) 该壳历史 breaking 的发布版（查 CHANGELOG 的 Breaking 段 / 版本节）
+grep -n -i 'breaking' CHANGELOG.md
+# 2) 取该 breaking 版本的下一发布版 —— 即承诺起点
+git tag --sort=v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | tail -1
+```
+
+首现 tag（历史锚点，**不是**承诺起点）另算，供对照：
+
+```sh
+sha=$(git log --diff-filter=A --format='%H' -- cache/ | tail -1)
+git tag --contains "$sha" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | head -1
+```
+
+**清单与本文档必须同 PR**：改 `api-lifecycle.yaml` 的任一 `since`/level ⇒
+同一个 PR 里同步改本文档的表格（matrix-tools 的 api-lifecycle 门禁会校验两处
+一致性，漂移即红）。
 
 ## 分级依据（可复算）
 
@@ -89,9 +123,10 @@ additive，跨 minor breaking 先降级公告。机制落地（v0.27.0）之前�
   本仓 CHANGELOG 记为 breaking 并同步清理别名。
 - **跟版税**：源仓新增导出符号时，门面壳必须同步补 alias/转发；漏跟是门面
   壳的维护缺陷，不是消费方兼容性问题。
-- **since**：取该壳当前 import 路径首次发布的顶层 tag（`cache` / `cachetest`
-  v0.4.0；`crud` / `distlock` / `gormx` / `rediscache` / `redisx` /
-  `internal/testsame` v0.5.0；`gormrepo` / `datatypes` v0.24.0）。
+- **since**：按上面的两档口径取——**Stable 壳取承诺起点**（最后 breaking 的下一
+  发布版）：`cache` **v0.22.0**、`gormx` **v0.21.0**；**Experimental 壳取首现
+  tag**：`cachetest` v0.4.0；`crud` / `distlock` / `rediscache` / `redisx` /
+  `internal/testsame` v0.5.0；`gormrepo` / `datatypes` v0.24.0。
 
 ## 维护纪律
 
