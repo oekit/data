@@ -1,3 +1,6 @@
+# 口径单源见 oekit/matrix-tools/docs/api-lifecycle-guide.md
+# （三档分级、breaking 定义、since 复算公式、嵌套模块边界与 symbols remove 纪律）。
+#
 # data API 生命周期清单
 #
 # 双面设计（口径与 pkg / logx / metrics 的 api-lifecycle.yaml 同源，但独立成册）：
