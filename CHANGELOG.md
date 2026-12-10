@@ -1,5 +1,9 @@
 
 
+## [v0.28.1] — 2026-12-10
+
+- ci(governance): matrix_tools_ref 对齐最新判据并开启 --check-compat-doc + 启用 CodeQL（#412/#416）; docs: 门面壳转发符号/twolevel 关闭契约/bloom 单次往返与口径书引用补齐（#415）
+
 ## [v0.28.0] — 2026-12-08
 
 - feat(shells): 同步 pkg v0.74.0/gormx v0.17.0/redisx v0.20.0 地板与门面导出符号 KeyedEntry/UniqueAliveIndexSQL/ErrCrossSlotKeys（#411）; fix(twolevel): 父 client 先关时的僵尸订阅补健康探测与关闭顺序硬契约（#409）; perf(cached): 批量点读的 bloom 判定收敛为一次往返（#408）; feat(api-lifecycle): 接入 13 包 API 生命周期清单并统一 since 口径（#404/#405/#407）
