@@ -24,6 +24,9 @@ type RedisConfig = src.RedisConfig
 // ErrCrossSlotKeys 分片客户端上多键 Pipeline.Del/Exists 跨 slot/分片时的排队期哨兵错误（redisx v0.20.0，redisx#342）。
 var ErrCrossSlotKeys = src.ErrCrossSlotKeys
 
+// IsNil 报告 err 是否为 Redis key miss（redisx v0.21.0，redisx#375）——委托 errors.Is(err, redis.Nil)，穿透 %w 包装。
+var IsNil = src.IsNil
+
 var NewClient = src.NewClient
 var NewClientFromAddr = src.NewClientFromAddr
 var NewClientFromClient = src.NewClientFromClient
