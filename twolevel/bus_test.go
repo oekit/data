@@ -3,6 +3,8 @@ package twolevel_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -435,5 +437,67 @@ func TestStartRebuildsAfterParentCtxCancel(t *testing.T) {
 			t.Fatal("Start 重建后广播链路未恢复（僵尸 busSub 仍占位，幂等检查 no-op）")
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// —— #446 NewBus 构造期 fail-fast ——
+
+// TestNewBus_NilClientPanics 钉 #446：nil client 构造期拒绝——直接持有的
+// Bus 在 publish 处 nil 解引用 panic，装配期即拒绝（对齐 cached.NewRepository
+// 口径），文案点名 client 参数。
+func TestNewBus_NilClientPanics(t *testing.T) {
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Fatal("★ NewBus(nil, ...) 必须 panic(fail-fast)")
+		}
+		msg := fmt.Sprint(r)
+		if !strings.Contains(msg, "client") {
+			t.Fatalf("panic 文案应点名 client 参数: %v", r)
+		}
+		if !strings.Contains(msg, "twolevel:") {
+			t.Fatalf("panic 文案应带 twolevel: 前缀: %v", r)
+		}
+	}()
+	twolevel.NewBus(nil, "test:guard")
+}
+
+// TestNewBus_EmptyChannelPanics 钉 #446：空 channel 构造期拒绝——订阅空频道
+// 后 pubsub.Channel() 静默退出、失效广播零信号死亡而健康 PING 仍通过，装配期
+// 即拒绝，文案点名 channel 参数。
+func TestNewBus_EmptyChannelPanics(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb, err := redisx.NewClientFromAddr(mr.Addr(), "", 0)
+	if err != nil {
+		t.Fatalf("redisx client: %v", err)
+	}
+	t.Cleanup(func() { _ = rdb.Close(context.Background()) })
+
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Fatal("★ NewBus(rdb, \"\") 必须 panic(fail-fast)")
+		}
+		msg := fmt.Sprint(r)
+		if !strings.Contains(msg, "channel") {
+			t.Fatalf("panic 文案应点名 channel 参数: %v", r)
+		}
+	}()
+	twolevel.NewBus(rdb, "")
+}
+
+// TestNewBus_TwoArgCallStillWorks 钉 #446 的兼容面：既有两参调用零改动可用
+// （变参 opts 未传时不改变任何行为）。
+func TestNewBus_TwoArgCallStillWorks(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb, err := redisx.NewClientFromAddr(mr.Addr(), "", 0)
+	if err != nil {
+		t.Fatalf("redisx client: %v", err)
+	}
+	t.Cleanup(func() { _ = rdb.Close(context.Background()) })
+
+	b := twolevel.NewBus(rdb, "test:compat") // 两参形态（既有消费方签名）
+	if b == nil {
+		t.Fatal("两参 NewBus 应返回 Bus 实例")
 	}
 }
