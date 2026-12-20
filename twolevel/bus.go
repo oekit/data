@@ -50,7 +50,8 @@ type Bus struct {
 	client  *redisx.Client
 	channel string
 	// healthProbeInterval 是订阅健康探测周期（data#409）；≤0 时取缺省
-	// busHealthProbeInterval。internal 测试可缩短它以免拖慢用例。
+	// busHealthProbeInterval（零值 Bus 的兜底；NewBus 已回填缺省，公开调优
+	// 入口见 WithHealthProbeInterval）。internal 测试可缩短它以免拖慢用例。
 	healthProbeInterval time.Duration
 }
 
@@ -127,10 +128,51 @@ func (s *busSubscription) watchHealth(ctx context.Context, interval time.Duratio
 	}
 }
 
+// BusOption 配置 Bus（命名对齐仓内硬规则，避免裸 Option）。
+type BusOption func(*Bus)
+
+// WithHealthProbeInterval 设置订阅健康探测周期（data#409）：周期到点 PING
+// 底层 client，把「父 client 已关闭 ⇒ 订阅静默死亡」从零信号变成 WARN。
+//
+// d <= 0（含负值）归一缺省 busHealthProbeInterval（30s），**不 panic**——
+// 对齐本文件既有口径（acquire 处 interval <= 0 取缺省；30s 属治理类 ≤60s
+// 区间）。测试可缩短到毫秒级以加速观测（见 bus_health_internal_test.go）。
+func WithHealthProbeInterval(d time.Duration) BusOption {
+	return func(b *Bus) {
+		if d <= 0 {
+			d = busHealthProbeInterval
+		}
+		b.healthProbeInterval = d
+	}
+}
+
 // NewBus 创建失效广播。client 用于 Publish 与 Subscribe（redisx.Client
 // 的键转换规则对两端一致）；channel 建议按实体类型/键空间划分。
-func NewBus(client *redisx.Client, channel string) *Bus {
-	return &Bus{client: client, channel: channel}
+//
+// 构造期 fail-fast（对齐 cached.NewRepository 装配期口径，点名参数）：
+//   - client 为 nil ⇒ panic——直接持有的 Bus 在 publish 处 nil 解引用
+//     panic（经 NewTwoLevelCache 装配虽有 twolevel.go 的装配期校验兜着，
+//     直接持有时首个 Del 才炸、距装配点远且无现场）；
+//   - channel 为空串 ⇒ panic——Subscribe 空频道后 pubsub.Channel() 静默
+//     退出，失效广播零信号死亡而健康 PING 仍通过（探测绿、广播死的
+//     观测面最坏形态）。
+//
+// twolevel.go 的装配期校验保留（双保险不删）。可选配置见
+// WithHealthProbeInterval。
+func NewBus(client *redisx.Client, channel string, opts ...BusOption) *Bus {
+	if client == nil {
+		panic("twolevel: NewBus 的 client 不得为 nil——装配期即拒绝，否则 publish 首个使用点才 nil 解引用 panic 且无装配现场")
+	}
+	if channel == "" {
+		panic("twolevel: NewBus 的 channel 不得为空——装配期即拒绝，否则订阅空频道后 pubsub.Channel() 静默退出、失效广播零信号死亡而健康 PING 仍通过")
+	}
+	b := &Bus{client: client, channel: channel, healthProbeInterval: busHealthProbeInterval}
+	for _, o := range opts {
+		if o != nil {
+			o(b)
+		}
+	}
+	return b
 }
 
 // acquire 建立一条属于调用方的独立订阅（#140）：每个 TwoLevelCache 的

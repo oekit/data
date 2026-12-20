@@ -139,3 +139,57 @@ func TestBusHealthProbe_TransientFailureWarns(t *testing.T) {
 		t.Fatalf("服务端不可达被误报为「父 client 已关闭」%d 次（两档必须可区分）", n)
 	}
 }
+
+// —— #446 WithHealthProbeInterval 公开调优入口 ——
+
+// TestWithHealthProbeInterval_ShortPeriodObservable 钉 #446：公开选项生效——
+// 短周期（10ms）下探测快速触发（父 client 关闭 ⇒ 3s 内 WARN；缺省 30s 周期
+// 在本用例时间窗内不可能触达），不再需要 internal 测试直接改私有字段。
+func TestWithHealthProbeInterval_ShortPeriodObservable(t *testing.T) {
+	rec := installWarnRecorder(t)
+	mr := miniredis.RunT(t)
+	rdb, err := redisx.NewClientFromAddr(mr.Addr(), "", 0)
+	if err != nil {
+		t.Fatalf("redisx client: %v", err)
+	}
+	b := NewBus(rdb, "test:health:opt", WithHealthProbeInterval(10*time.Millisecond))
+	if b.healthProbeInterval != 10*time.Millisecond {
+		t.Fatalf("WithHealthProbeInterval(10ms) 未生效: %v", b.healthProbeInterval)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sub, err := b.acquire(ctx, func(string) {})
+	if err != nil {
+		t.Fatalf("acquire: %v", err)
+	}
+	t.Cleanup(sub.release)
+
+	// 关闭顺序倒置：宿主先关 client ⇒ 探测按缩短后的周期快速告警。
+	if err := rdb.Close(context.Background()); err != nil {
+		t.Fatalf("close client: %v", err)
+	}
+
+	waitWarn(t, rec, "parent redis client is closed")
+}
+
+// TestWithHealthProbeInterval_NonPositiveNormalizesDefault 钉 #446 的归一口径：
+// d <= 0（含负值）归一缺省 30s、**不 panic**（对齐 bus.go 既有口径——acquire
+// 处 interval <= 0 取缺省，无 panic 先例）；未传选项时 NewBus 也回填缺省。
+func TestWithHealthProbeInterval_NonPositiveNormalizesDefault(t *testing.T) {
+	mr := miniredis.RunT(t)
+	rdb, err := redisx.NewClientFromAddr(mr.Addr(), "", 0)
+	if err != nil {
+		t.Fatalf("redisx client: %v", err)
+	}
+	t.Cleanup(func() { _ = rdb.Close(context.Background()) })
+
+	if b := NewBus(rdb, "test:health:def"); b.healthProbeInterval != busHealthProbeInterval {
+		t.Fatalf("未传选项应回填缺省 %v, got %v", busHealthProbeInterval, b.healthProbeInterval)
+	}
+	for _, d := range []time.Duration{0, -1, -time.Hour} {
+		b := NewBus(rdb, "test:health:norm", WithHealthProbeInterval(d))
+		if b.healthProbeInterval != busHealthProbeInterval {
+			t.Fatalf("WithHealthProbeInterval(%v) 应归一缺省 %v, got %v", d, busHealthProbeInterval, b.healthProbeInterval)
+		}
+	}
+}
