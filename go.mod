@@ -7,7 +7,7 @@ require (
 	github.com/glebarez/sqlite v1.11.0
 	github.com/oekit/concurrency v0.51.0
 	github.com/oekit/gormx v0.19.0
-	github.com/oekit/logx v0.15.1
+	github.com/oekit/logx v0.16.0
 	github.com/oekit/pkg v0.85.0
 	github.com/oekit/redisx v0.24.0
 	github.com/redis/go-redis/v9 v9.24.1
