@@ -27,6 +27,23 @@ func TestTypeIdentity(t *testing.T) {
 
 	sr := gormx.NewSingletonRepo[*testModel](nil, func() *testModel { return &testModel{} })
 	testsame.Assert[*gormxsrc.SingletonRepo[*testModel]](sr) // 门面 → 源
+
+	// 主从配置类型 alias（gormx v0.19.0 #383）：双向同一类型。
+	var mc gormx.MySQLClusterConfig
+	testsame.Assert[gormxsrc.MySQLClusterConfig](mc) // 门面 → 源
+	var mcSrc gormxsrc.MySQLClusterConfig
+	testsame.Assert[gormx.MySQLClusterConfig](mcSrc) // 源 → 门面
+}
+
+// TestClusterFuncIdentity 主从入口函数同一性：门面变量与源包函数值同地址。
+func TestClusterFuncIdentity(t *testing.T) {
+	if gormx.OpenMySQLCluster == nil || gormx.OpenMySQLClusterDSN == nil {
+		t.Fatal("主从入口不应为 nil")
+	}
+	// 转发目标与源包签名同一（参数/返回同形）：经 testsame 泛型实参承载断言，
+	// 避免显式声明类型触发 staticcheck ST1023（同 redisx 壳测试口径）。
+	testsame.Assert[func(gormxsrc.MySQLClusterConfig, ...gormxsrc.OpenOption) (*gorm.DB, error)](gormx.OpenMySQLCluster)
+	testsame.Assert[func(string, []string, ...gormxsrc.OpenOption) (*gorm.DB, error)](gormx.OpenMySQLClusterDSN)
 }
 
 // TestFilterBuilderSmoke 行为冒烟。

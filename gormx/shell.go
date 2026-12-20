@@ -47,6 +47,17 @@ var Open = src.Open
 var OpenMySQL = src.OpenMySQL
 var OpenMySQLDSN = src.OpenMySQLDSN
 var HasSkipProbe = src.HasSkipProbe
+
+// ---- 主从模式读分拆入口（gormx v0.19.0 #383）----
+
+// MySQLClusterConfig 主从（读写分拆）配置：Master 必填、Replicas 至少一个。
+type MySQLClusterConfig = src.MySQLClusterConfig
+
+// OpenMySQLCluster 打开 MySQL 主从连接（校验/探活聚合 + dbresolver 读写分拆）。
+var OpenMySQLCluster = src.OpenMySQLCluster
+
+// OpenMySQLClusterDSN 以 DSN 形式打开 MySQL 主从连接。
+var OpenMySQLClusterDSN = src.OpenMySQLClusterDSN
 var WithSkipProbe = src.WithSkipProbe
 var RunWithAdvisoryLock = src.RunWithAdvisoryLock
 var RepairSequences = src.RepairSequences
