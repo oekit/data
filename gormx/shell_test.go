@@ -40,11 +40,10 @@ func TestClusterFuncIdentity(t *testing.T) {
 	if gormx.OpenMySQLCluster == nil || gormx.OpenMySQLClusterDSN == nil {
 		t.Fatal("主从入口不应为 nil")
 	}
-	// 函数值不可直接比较；以类型同一性断言转发目标一致（参数/返回类型同形）。
-	var open func(gormxsrc.MySQLClusterConfig, ...gormxsrc.OpenOption) (*gorm.DB, error) = gormx.OpenMySQLCluster
-	var openDSN func(string, []string, ...gormxsrc.OpenOption) (*gorm.DB, error) = gormx.OpenMySQLClusterDSN
-	_ = open
-	_ = openDSN
+	// 转发目标与源包签名同一（参数/返回同形）：经 testsame 泛型实参承载断言，
+	// 避免显式声明类型触发 staticcheck ST1023（同 redisx 壳测试口径）。
+	testsame.Assert[func(gormxsrc.MySQLClusterConfig, ...gormxsrc.OpenOption) (*gorm.DB, error)](gormx.OpenMySQLCluster)
+	testsame.Assert[func(string, []string, ...gormxsrc.OpenOption) (*gorm.DB, error)](gormx.OpenMySQLClusterDSN)
 }
 
 // TestFilterBuilderSmoke 行为冒烟。
