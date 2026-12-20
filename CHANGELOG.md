@@ -1,5 +1,9 @@
 
 
+## [v0.29.0] — 2026-12-20
+
+- feat(data/redisx): 壳补三模式导出——RedisMode/ReplicaPicker/NewMasterReplicaFromConfig/NewReplicaPicker（redisx#387）；fix(redisx): 壳同步 redisx v0.24.0 调优面 RedisTuning + 地板抬到 v0.24.0；fix(gormx): 壳同步 gormx v0.19.0 主从入口 OpenMySQLCluster/OpenMySQLClusterDSN + 地板抬到 v0.19.0；fix(twolevel): NewBus 构造期 fail-fast 拒 nil client/空 channel + WithHealthProbeInterval 调优入口（#446）；fix(cached): 开启 WithBloomFilter 但解析不出实体 ID 时构造期 fail-fast（#210）；chore(deps): 三方依赖全量升级到最新
+
 ## [v0.28.1] — 2026-12-10
 
 - ci(governance): matrix_tools_ref 对齐最新判据并开启 --check-compat-doc + 启用 CodeQL（#412/#416）; docs: 门面壳转发符号/twolevel 关闭契约/bloom 单次往返与口径书引用补齐（#415）
