@@ -29,6 +29,10 @@ type RedisMode = src.RedisMode
 // 从库组为空时回落主库；并发安全。
 type ReplicaPicker = src.ReplicaPicker
 
+// RedisTuning 是连接池与超时调优面（redisx v0.24.0，redisx#387 跟进 #392）——三模式
+// 统一应用；零值字段落 NewClient 生产缺省，显式值覆盖缺省。
+type RedisTuning = src.RedisTuning
+
 // ErrCrossSlotKeys 分片客户端上多键 Pipeline.Del/Exists 跨 slot/分片时的排队期哨兵错误（redisx v0.20.0，redisx#342）。
 var ErrCrossSlotKeys = src.ErrCrossSlotKeys
 
