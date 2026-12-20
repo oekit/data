@@ -21,6 +21,14 @@ type RedisClientOption = src.RedisClientOption
 type RedisClientOptionFunc = src.RedisClientOptionFunc
 type RedisConfig = src.RedisConfig
 
+// RedisMode 是 Redis 部署拓扑（redisx v0.23.0，redisx#387）——零值 "" 等价 ModeSingle，
+// 哨兵（ModeSentinel）走 go-redis FailoverClient、主从（ModeMasterSlave）走 NewMasterReplicaFromConfig。
+type RedisMode = src.RedisMode
+
+// ReplicaPicker 是从库读选择原语（redisx v0.23.0，redisx#387）——Round-Robin 轮询从库组，
+// 从库组为空时回落主库；并发安全。
+type ReplicaPicker = src.ReplicaPicker
+
 // ErrCrossSlotKeys 分片客户端上多键 Pipeline.Del/Exists 跨 slot/分片时的排队期哨兵错误（redisx v0.20.0，redisx#342）。
 var ErrCrossSlotKeys = src.ErrCrossSlotKeys
 
@@ -31,4 +39,6 @@ var NewClient = src.NewClient
 var NewClientFromAddr = src.NewClientFromAddr
 var NewClientFromClient = src.NewClientFromClient
 var NewClientFromConfig = src.NewClientFromConfig
+var NewMasterReplicaFromConfig = src.NewMasterReplicaFromConfig
+var NewReplicaPicker = src.NewReplicaPicker
 var WithPrefix = src.WithPrefix

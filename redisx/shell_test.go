@@ -20,6 +20,12 @@ func TestTypeIdentity(t *testing.T) {
 	// redisx v0.11.0 的键前缀代理 *Pipeline（redisx#79）：alias 与源同一。
 	testsame.Assert[*redisxsrc.Pipeline](&redisx.Pipeline{})
 	testsame.Assert[*redisx.Pipeline](&redisxsrc.Pipeline{})
+
+	// redisx v0.23.0 的三模式拓扑（redisx#387）：RedisMode 与 ReplicaPicker alias 与源同一。
+	var mode redisx.RedisMode = redisxsrc.ModeSingle
+	testsame.Assert[redisxsrc.RedisMode](mode)
+	testsame.Assert[*redisxsrc.ReplicaPicker](&redisx.ReplicaPicker{})
+	testsame.Assert[*redisx.ReplicaPicker](&redisxsrc.ReplicaPicker{})
 }
 
 // TestFuncIdentity 门面 re-export 的**函数值**与源包同一（指针相等）。
@@ -31,5 +37,13 @@ func TestFuncIdentity(t *testing.T) {
 	if reflect.ValueOf(redisx.NewClientFromClient).Pointer() !=
 		reflect.ValueOf(redisxsrc.NewClientFromClient).Pointer() {
 		t.Fatal("redisx.NewClientFromClient 与源包不是同一函数值")
+	}
+	if reflect.ValueOf(redisx.NewMasterReplicaFromConfig).Pointer() !=
+		reflect.ValueOf(redisxsrc.NewMasterReplicaFromConfig).Pointer() {
+		t.Fatal("redisx.NewMasterReplicaFromConfig 与源包不是同一函数值")
+	}
+	if reflect.ValueOf(redisx.NewReplicaPicker).Pointer() !=
+		reflect.ValueOf(redisxsrc.NewReplicaPicker).Pointer() {
+		t.Fatal("redisx.NewReplicaPicker 与源包不是同一函数值")
 	}
 }
