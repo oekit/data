@@ -22,8 +22,8 @@ func TestTypeIdentity(t *testing.T) {
 	testsame.Assert[*redisx.Pipeline](&redisxsrc.Pipeline{})
 
 	// redisx v0.23.0 的三模式拓扑（redisx#387）：RedisMode 与 ReplicaPicker alias 与源同一。
-	var mode redisx.RedisMode = redisxsrc.ModeSingle
-	testsame.Assert[redisxsrc.RedisMode](mode)
+	mode := redisxsrc.ModeSingle
+	testsame.Assert[redisx.RedisMode](mode)
 	testsame.Assert[*redisxsrc.ReplicaPicker](&redisx.ReplicaPicker{})
 	testsame.Assert[*redisx.ReplicaPicker](&redisxsrc.ReplicaPicker{})
 }
