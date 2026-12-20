@@ -26,6 +26,12 @@ func TestTypeIdentity(t *testing.T) {
 	testsame.Assert[redisx.RedisMode](mode)
 	testsame.Assert[*redisxsrc.ReplicaPicker](&redisx.ReplicaPicker{})
 	testsame.Assert[*redisx.ReplicaPicker](&redisxsrc.ReplicaPicker{})
+
+	// redisx v0.24.0 调优面（redisx#387 跟进 #392）：RedisTuning alias 与源同一。
+	var tuning redisx.RedisTuning
+	testsame.Assert[redisxsrc.RedisTuning](tuning)
+	var tuningSrc redisxsrc.RedisTuning
+	testsame.Assert[redisx.RedisTuning](tuningSrc)
 }
 
 // TestFuncIdentity 门面 re-export 的**函数值**与源包同一（指针相等）。
