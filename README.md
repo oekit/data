@@ -91,7 +91,7 @@ repo := cached.NewRepository[User, int64](rawRepo,
         }))
     },
     // 实体 ID 访问器：写路径据此删实体键。嵌入 gormx.BaseModel 的实体
-    // 可省略（自动探测 GetID() 方法 / ID 字段）
+    // 可省略（自动探测 GetID() 方法 / ID 字段）；探测不到时构造期 panic
     cached.WithID[User, int64](func(u *User) int64 { return u.ID }),
 )
 
@@ -161,7 +161,7 @@ repo := cached.NewRepository[User, int64](rawRepo, factory, cached.WithID[User, 
 
 | 选项 | 作用 |
 |---|---|
-| `WithID` | 实体 ID 访问器（返回类型 = 主键类型 `ID`）；缺省自动探测 `GetID()` 方法（含指针接收者，返回类型须与 `ID` 一致）→ 导出 `ID` 字段（类型同） |
+| `WithID` | 实体 ID 访问器（返回类型 = 主键类型 `ID`）；缺省自动探测 `GetID()` 方法（含指针接收者，返回类型须与 `ID` 一致）→ 导出 `ID` 字段（类型同）；两者都解析不出时构造期 panic（不再静默退化为 TTL 兜底） |
 | `WithIDCodec` | 缓存键中 ID 段的编解码逃生口；缺省支持 string 直通、全部整型（十进制，与 v0.13 及之前 int64 键格式兼容）与浮点（strconv 按宽度），具名标量类型同样支持，其余 comparable 类型必须显式注入 |
 | `WithQueryCache` | 开启查询缓存（`*QueryCache[T]`），不传则 GetOne/List 直通 |
 | `WithPrefix` | 键前缀，默认 `cached`；多应用共享 Redis 时用应用名隔离 |
@@ -279,6 +279,9 @@ repo := cached.NewRepository[User, int64](rawRepo, func(src cache.SourceFunc[Use
 
 语义要点：
 
+- **L1 必须实现 `cache.InvalidationGuard`**（如 `cache.LocalCache`）：构造期
+  校验缺失即返回 error 拒绝，L1 回填一律走「世代快照 → 条件写入」（不再
+  退回裸 Set）；L2 读/回源期间 L1 被失效时放弃回填，旧值不复活
 - **L1 只缓存真值**，null 防穿透完全委托 L2 的 marker（每次 L1 miss 查
   一跳 L2 即被挡住，不回源）
 - **Del 先远端后本地**（远端失败时本地已删，读路径回填的是远端旧值，

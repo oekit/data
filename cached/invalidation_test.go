@@ -326,21 +326,24 @@ func TestBatchCreateInvalidates(t *testing.T) {
 	}
 }
 
-// 完全无法取 ID 的实体：写路径不炸，仅退化为版本 bump / TTL 兜底。
-func TestWritePathWithoutIDAccessStillSucceeds(t *testing.T) {
-	type blob struct{ Name string }
-	repo := newFakeRepo[blob](func(b *blob) int64 { return 0 }, nil)
+// 缺省探测不出 ID 的实体注入 WithID 后写路径照常删实体键并成功。
+func TestWritePathWithExplicitIDAccessSucceeds(t *testing.T) {
+	type blob struct {
+		Key  int64
+		Name string
+	}
+	repo := newFakeRepo[blob](func(b *blob) int64 { return b.Key }, nil)
 	ctx := context.Background()
 	cr := cached.NewRepository[blob, int64](repo, func(src dcache.SourceFunc[blob]) dcache.CacheAside[blob] {
 		return dcache.NewSingleFlightCache(dcache.NewLocalCache(dcache.LocalConfig[blob]{
 			TTL: time.Minute, Source: src,
 		}))
-	})
+	}, cached.WithID[blob, int64](func(b *blob) int64 { return b.Key }))
 
-	if err := cr.Create(ctx, &blob{Name: "x"}); err != nil {
+	if err := cr.Create(ctx, &blob{Key: 1, Name: "x"}); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if _, err := cr.Update(ctx, &blob{Name: "y"}); err != nil {
+	if _, err := cr.Update(ctx, &blob{Key: 1, Name: "y"}); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
 	if n := repo.count("Update"); n != 1 {

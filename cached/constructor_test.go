@@ -55,21 +55,31 @@ func noIDCacheFactory(src dcache.SourceFunc[noIDEntity]) dcache.CacheAside[noIDE
 	}))
 }
 
-// #210：开启 WithBloomFilter 但实体 ID 访问器解析不出（无 WithID、无
-// GetID() 方法、无名为 ID 的字段）——Create 落库成功后 entityIDs 恒空，
-// bloom 补录零信号空转，新实体点读被 bloomGate 永久判「不存在」且无
-// 自愈路径。构造期 fail-fast，不留「使用期才暴露、无任何信号」的坑。
-func TestNewRepositoryBloomWithoutIDAccessorPanics(t *testing.T) {
+// #210：实体 ID 访问器解析不出（无 WithID、无 GetID() 方法、无名为 ID
+// 的字段）时，写路径取不到实体键——此前只 bump 查询版本、点读一致性
+// 退化为 TTL 兜底（开启 bloom 时更是新实体点读永久 NotFound 且无自愈
+// 路径）。现在无论是否开启 bloom，构造期都 fail-fast 拒绝。
+func TestNewRepositoryWithoutIDAccessorPanics(t *testing.T) {
 	repo := newFakeRepo[noIDEntity](func(e *noIDEntity) int64 { return e.UserID }, nil)
 	bf := &fakeBloom{items: map[string]bool{}}
 
-	defer func() {
-		if recover() == nil {
-			t.Fatal("bloom 开启但无 ID 访问器必须在装配期 panic（否则新实体点读永久 NotFound 且零信号）")
-		}
-	}()
-	cached.NewRepository[noIDEntity, int64](repo, noIDCacheFactory,
-		cached.WithBloomFilter[noIDEntity, int64](bf))
+	mustPanic := func(name string, fn func()) {
+		t.Helper()
+		defer func() {
+			if recover() == nil {
+				t.Fatalf("%s: 无 ID 访问器必须在装配期 fail-fast panic（不得静默退化为 TTL 兜底）", name)
+			}
+		}()
+		fn()
+	}
+
+	mustPanic("未开 bloom", func() {
+		cached.NewRepository[noIDEntity, int64](repo, noIDCacheFactory)
+	})
+	mustPanic("开启 bloom", func() {
+		cached.NewRepository[noIDEntity, int64](repo, noIDCacheFactory,
+			cached.WithBloomFilter[noIDEntity, int64](bf))
+	})
 }
 
 // 正面锚点（#210）：实体有名为 ID 的可导出字段（缺省探测命中）时，不注
@@ -96,20 +106,20 @@ func TestNewRepositoryBloomWithDefaultProbedID(t *testing.T) {
 	}
 }
 
-// 对照面（#210）：未开 bloom 时缺 ID 访问器是合法降级（写路径只 bump
-// 查询版本、TTL 兜底），构造期不得误伤。
-func TestNewRepositoryWithoutBloomToleratesMissingIDAccessor(t *testing.T) {
+// 正面路径：缺省探测不出 ID 的实体注入 WithID 后可正常装配与读写。
+func TestNewRepositoryWithIDForMissingIDEntity(t *testing.T) {
 	repo := newFakeRepo[noIDEntity](func(e *noIDEntity) int64 { return e.UserID }, nil)
 	repo.byID[7] = &noIDEntity{UserID: 7, Name: "legacy"}
 
-	cr := cached.NewRepository[noIDEntity, int64](repo, noIDCacheFactory)
+	cr := cached.NewRepository[noIDEntity, int64](repo, noIDCacheFactory,
+		cached.WithID[noIDEntity, int64](func(e *noIDEntity) int64 { return e.UserID }))
 
 	ctx := context.Background()
 	if _, err := cr.GetByID(ctx, 7); err != nil {
 		t.Fatalf("GetByID: %v", err)
 	}
 	if err := cr.Create(ctx, &noIDEntity{UserID: 9, Name: "n"}); err != nil {
-		t.Fatalf("Create（未开 bloom 时缺 ID 访问器必须保持合法降级）: %v", err)
+		t.Fatalf("Create（显式 WithID 必须可正常装配）: %v", err)
 	}
 }
 

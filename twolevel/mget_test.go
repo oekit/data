@@ -108,6 +108,12 @@ func (p *plainLocal) DelBatch(ctx context.Context, keys ...string) error {
 func (p *plainLocal) Exists(ctx context.Context, key string) (bool, error) {
 	return p.f.Exists(ctx, key)
 }
+func (p *plainLocal) GenerationSnapshot(ctx context.Context, key string) (datacache.Generation, error) {
+	return p.f.GenerationSnapshot(ctx, key)
+}
+func (p *plainLocal) SetIfUnchanged(ctx context.Context, key string, value *int, gen datacache.Generation) (bool, error) {
+	return p.f.SetIfUnchanged(ctx, key, value, gen)
+}
 
 type plainRemote struct{ f *fakeRemote }
 
@@ -186,11 +192,39 @@ func TestTwoLevelMGetPropagatesL2Error(t *testing.T) {
 }
 
 // nilLocal 支持显式 nil 真值条目的 L1 fake（store 值为 *int，可为 nil），
-// 实现 HitGetter、**不**实现 BatchGetter——非批量路径的形状（data#123）。
+// 实现 HitGetter 与 InvalidationGuard、**不**实现 BatchGetter——非批量
+// 路径的形状（data#123）。
 type nilLocal struct {
 	mu     sync.Mutex
 	store  map[string]*int
+	gens   map[string]datacache.Generation
+	seq    datacache.Generation
 	events *[]string
+}
+
+func (f *nilLocal) bumpGenLocked(key string) {
+	if f.gens == nil {
+		f.gens = map[string]datacache.Generation{}
+	}
+	f.seq++
+	f.gens[key] = f.seq
+}
+
+func (f *nilLocal) GenerationSnapshot(ctx context.Context, key string) (datacache.Generation, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.gens[key], nil
+}
+
+func (f *nilLocal) SetIfUnchanged(ctx context.Context, key string, value *int, gen datacache.Generation) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.gens[key] != gen {
+		return false, nil
+	}
+	f.store[key] = value
+	f.bumpGenLocked(key)
+	return true, nil
 }
 
 func (f *nilLocal) Get(ctx context.Context, key string) (*int, error) {
@@ -230,6 +264,7 @@ func (f *nilLocalBatch) MGet(ctx context.Context, keys ...string) (map[string]*i
 func (f *nilLocal) Set(ctx context.Context, key string, value *int) error {
 	f.mu.Lock()
 	f.store[key] = value
+	f.bumpGenLocked(key)
 	f.mu.Unlock()
 	return nil
 }
@@ -239,6 +274,7 @@ func (f *nilLocal) SetWithTTL(ctx context.Context, key string, value *int, ttl t
 func (f *nilLocal) Del(ctx context.Context, key string) error {
 	f.mu.Lock()
 	delete(f.store, key)
+	f.bumpGenLocked(key)
 	f.mu.Unlock()
 	return nil
 }

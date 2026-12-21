@@ -41,8 +41,8 @@ type config[T any, ID comparable] struct {
 	onError           OnErrorFunc
 	scopeKey          ScopeKeyFunc
 
-	// idAcc 构造期解析好的 ID 访问器（WithID 优先，缺省探测次之，
-	// 都没有则为 nil）——写路径不再逐次反射（#181）。
+	// idAcc 构造期解析好的 ID 访问器（WithID 优先，缺省探测次之）——
+	// NewRepository 保证非 nil（解析不出即装配期 panic），写路径不再逐次反射（#181）。
 	idAcc func(*T) (ID, bool)
 	// decodeIDFn 构造期解析好的键段解码器（WithIDCodec 优先，缺省按
 	// ID 类型一次性选定）——缓存 miss 热路径不再做反射类型解析（#181）。
@@ -56,13 +56,11 @@ type CachedOption[T any, ID comparable] func(*config[T, ID])
 // WithID 注入实体 ID 访问器，写路径据此删实体键。
 // 缺省时按顺序探测：GetID() 方法（含指针接收者，gormx.BaseModel 系列
 // 天然满足；返回类型须与 ID 精确一致）→ 名为 "ID" 的可导出字段（类型
-// 须与 ID 一致）；两者都失败时写路径只 bump 查询版本、无法删实体键
-// （点读一致性退化为 TTL 兜底）。
+// 须与 ID 一致）。
 //
-// ⚠️ 该「TTL 兜底」承诺仅在未开启 WithBloomFilter 时成立（#210）：开启
-// bloom 时缺 ID 访问器是「新实体点读永久 NotFound」——Create 无法补录
-// bloom，点读被前置门判「绝对不存在」且无自愈路径，并非 TTL 有界的退化。
-// 该组合在 NewRepository 构造期 fail-fast 拒绝。
+// 两者都解析不出时 NewRepository 构造期 fail-fast panic（装配期即拒绝，
+// 不再静默退化为「只 bump 查询版本、点读一致性靠 TTL 兜底」）。请注入
+// WithID，或让实体提供 GetID() 方法 / 名为 ID 的可导出字段。
 func WithID[T any, ID comparable](fn func(*T) ID) CachedOption[T, ID] {
 	return func(c *config[T, ID]) { c.idFn = fn }
 }
