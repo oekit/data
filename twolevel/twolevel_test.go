@@ -11,15 +11,40 @@ import (
 	"github.com/oekit/data/twolevel"
 )
 
-// fakeLocal 记录操作事件的本地缓存 fake（供双删顺序断言）。
+// fakeLocal 记录操作事件的本地缓存 fake（供双删顺序断言），并实现
+// cache.InvalidationGuard 满足构造期能力契约。
 type fakeLocal struct {
 	mu     sync.Mutex
 	store  map[string]int
+	gens   map[string]datacache.Generation
+	seq    datacache.Generation
 	events *[]string
 }
 
 func newFakeLocal(events *[]string) *fakeLocal {
-	return &fakeLocal{store: map[string]int{}, events: events}
+	return &fakeLocal{store: map[string]int{}, gens: map[string]datacache.Generation{}, events: events}
+}
+
+func (f *fakeLocal) bumpGenLocked(key string) {
+	f.seq++
+	f.gens[key] = f.seq
+}
+
+func (f *fakeLocal) GenerationSnapshot(ctx context.Context, key string) (datacache.Generation, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.gens[key], nil
+}
+
+func (f *fakeLocal) SetIfUnchanged(ctx context.Context, key string, value *int, gen datacache.Generation) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.gens[key] != gen {
+		return false, nil
+	}
+	f.store[key] = *value
+	f.bumpGenLocked(key)
+	return true, nil
 }
 
 func (f *fakeLocal) log(ev string) {
@@ -40,6 +65,7 @@ func (f *fakeLocal) Get(ctx context.Context, key string) (*int, error) {
 func (f *fakeLocal) Set(ctx context.Context, key string, value *int) error {
 	f.mu.Lock()
 	f.store[key] = *value
+	f.bumpGenLocked(key)
 	f.mu.Unlock()
 	return nil
 }
@@ -50,6 +76,7 @@ func (f *fakeLocal) Del(ctx context.Context, key string) error {
 	f.log("local:del:" + key)
 	f.mu.Lock()
 	delete(f.store, key)
+	f.bumpGenLocked(key)
 	f.mu.Unlock()
 	return nil
 }
@@ -305,7 +332,8 @@ func TestRemoteErrorPropagatesWithoutBackfill(t *testing.T) {
 	}
 }
 
-// 构造期校验：nil 后端必须被拒绝。
+// 构造期校验：nil 后端必须被拒绝；local 不实现 InvalidationGuard 同样
+// 返回 error 拒绝（不再静默退回裸 Set）。
 func TestNewTwoLevelCacheRejectsNil(t *testing.T) {
 	var events []string
 	local := newFakeLocal(&events)
@@ -316,6 +344,21 @@ func TestNewTwoLevelCacheRejectsNil(t *testing.T) {
 	}
 	if _, err := twolevel.NewTwoLevelCache[int](local, nil); err == nil {
 		t.Fatal("nil remote 必须被拒绝")
+	}
+}
+
+// unguardedLocal 只暴露 Cache[int] 方法集、不暴露 InvalidationGuard。
+type unguardedLocal struct{ datacache.Cache[int] }
+
+func TestNewTwoLevelCacheRejectsLocalWithoutInvalidationGuard(t *testing.T) {
+	inner := datacache.NewLocalCache(datacache.LocalConfig[int]{TTL: time.Minute})
+	t.Cleanup(func() { _ = inner.Close(context.Background()) })
+	local := unguardedLocal{Cache: inner}
+	var events []string
+	remote := newFakeRemote(&events, nil)
+
+	if _, err := twolevel.NewTwoLevelCache[int](local, remote); err == nil {
+		t.Fatal("local 缺少 cache.InvalidationGuard 必须在构造期返回 error 拒绝")
 	}
 }
 

@@ -79,8 +79,8 @@ packages:
     reason: "根包仅 doc.go（门面叙事与子包地图），无任何导出符号，兼容承诺面为空。oekit 工作区实测 0 个仓/0 处 import（oekit BOM 的 go.mod 只 require 本模块，matrix.go 只登记版本表，均非 import）；跨 org 实测亦 0 个仓。按「零消费一律 Experimental」先标不承诺兼容；登记只为清单覆盖全部生产包判据不留暗角。"
   - pkg: cached
     level: Experimental
-    since: v0.6.0
-    reason: "本仓原生缓存读写编排（非壳）：Cache-Aside 写后失效、事务提交后失效、查询缓存版本号、null marker/bloom 防穿透。oekit 工作区 0 个仓/0 处 import，跨 org 实测 0 个仓——零消费；且接口面仍在演进（v0.26.0 刚 BREAKING 改 BloomChecker.Add 签名，v0.27.0 仍在修具名主键解码与事务哨兵）。按「零消费/演进中」标 Experimental。"
+    since: v0.30.0
+    reason: "本仓原生缓存读写编排（非壳）：Cache-Aside 写后失效、事务提交后失效、查询缓存版本号、null marker/bloom 防穿透。oekit 工作区 0 个仓/0 处 import，跨 org 实测 0 个仓——零消费；且接口面仍在演进（v0.26.0 刚 BREAKING 改 BloomChecker.Add 签名，v0.27.0 仍在修具名主键解码与事务哨兵）。按「零消费/演进中」标 Experimental。v0.30.0 起构造期强制要求可解析实体 ID 访问器（WithID 或 GetID()/ID 字段），解析不出直接 panic，移除写路径仅 bump 版本、点读一致性退化为 TTL 兜底的静默降级（BREAKING）。"
   - pkg: cachetest
     level: Experimental
     since: v0.4.0
@@ -115,8 +115,8 @@ packages:
     reason: "门面壳：re-export 自 github.com/oekit/redisx（Client/Counter/BloomFilter/Pipeline 等类型同一，泛型 alias + 函数转发）。oekit 工作区 0 个仓/0 处 import，跨 org 实测 0 个仓——零消费；v0.22.0 刚 BREAKING 删除 Batch 别名（Batch→Pipeline），接口面仍随源仓演进，标 Experimental。"
   - pkg: twolevel
     level: Experimental
-    since: v0.7.0
-    reason: "本仓原生两级缓存组合件（非壳）：L1 本地 + L2 CacheAside 读穿写透 + Redis pubsub 跨实例失效广播。oekit 工作区 0 个仓/0 处 import，跨 org 实测 0 个仓——零消费；v0.26.2/v0.27.0 仍在修 L1 回填世代守卫与 L2 在场复核，接口面演进中，标 Experimental。"
+    since: v0.30.0
+    reason: "本仓原生两级缓存组合件（非壳）：L1 本地 + L2 CacheAside 读穿写透 + Redis pubsub 跨实例失效广播。oekit 工作区 0 个仓/0 处 import，跨 org 实测 0 个仓——零消费；v0.26.2/v0.27.0 仍在修 L1 回填世代守卫与 L2 在场复核，接口面演进中，标 Experimental。v0.30.0 起构造期强制要求 local 实现 cache.InvalidationGuard 世代守卫能力（如 pkg/cache.LocalCache），缺失返回 error 拒绝，删除 backfillLocal 的 nil-guard 裸 Set 退化路径（BREAKING）。"
 
 # 本波无 Deprecated 包，也无已标 // Deprecated: 的导出符号——symbols 段留空。
 # 段结构保留：后续退役符号按 since/remove/reason/replacement 四件套登记。

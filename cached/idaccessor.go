@@ -7,29 +7,22 @@ import (
 // 本文件是实体 ID 访问器职责（#179 拆分）：显式注入与缺省反射探测的
 // 解析（构造期单源化，#181）与热路径取值。
 
-// entityIDs 取实体 ID（WithID 或构造期解析好的缺省探测访问器）；取不到时
-// 返回空——写路径仍会 bump 查询版本，点读一致性退化为 TTL 兜底。
+// entityIDs 取实体 ID（WithID 或构造期解析好的缺省探测访问器）。构造期
+// 已保证访问器非 nil（NewRepository fail-fast），不存在取不到 ID 的静默
+// 退化路径。
 func (r *CachedRepository[T, ID]) entityIDs(entity *T) []ID {
-	if id, ok := r.entityID(entity); ok {
-		return []ID{id}
-	}
-	return nil
+	id, _ := r.entityID(entity)
+	return []ID{id}
 }
 
 func (r *CachedRepository[T, ID]) entityID(entity *T) (ID, bool) {
-	if r.cfg.idAcc != nil {
-		return r.cfg.idAcc(entity)
-	}
-	var zero ID
-	return zero, false
+	return r.cfg.idAcc(entity)
 }
 
 // resolveIDAccessor 构造期解析 ID 访问器（#181）：显式 WithID 优先；
 // 缺省探测（defaultIDAccessor 的反射查找 + 闭包构建）在构造期做一次，
-// 写路径与事务记账路径不再逐次反射分配。两者都不可用时返回 nil
-// （entityID 退化为 (zero, false)，写路径只 bump 查询版本；开启
-// WithBloomFilter 时该组合在构造期被 fail-fast 拒绝——#210，见
-// NewRepository）。
+// 写路径与事务记账路径不再逐次反射分配。两者都不可用时返回 nil，
+// NewRepository 据此在构造期 fail-fast 拒绝（#210）。
 func resolveIDAccessor[T any, ID comparable](idFn func(*T) ID) func(*T) (ID, bool) {
 	if idFn != nil {
 		return func(e *T) (ID, bool) { return idFn(e), true }

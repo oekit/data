@@ -96,9 +96,11 @@ func namedIDCacheFactory(src pkgcache.SourceFunc[namedEnt]) pkgcache.CacheAside[
 	}))
 }
 
-// newNamedIDRepo 构造「具名 ID 类型 + 缺省编解码」的装饰器。
+// newNamedIDRepo 构造「具名 ID 类型 + 缺省编解码」的装饰器。namedEnt 无
+// ID 字段/GetID，本文件只测键段编解码，注入返回零值的 WithID 满足装配契约。
 func newNamedIDRepo[ID comparable](repo *namedStubRepo[ID]) *CachedRepository[namedEnt, ID] {
-	return NewRepository[namedEnt, ID](repo, namedIDCacheFactory)
+	return NewRepository[namedEnt, ID](repo, namedIDCacheFactory,
+		WithID[namedEnt, ID](func(*namedEnt) ID { var zero ID; return zero }))
 }
 
 type (

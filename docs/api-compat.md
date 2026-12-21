@@ -28,7 +28,7 @@
 | `cache` | Stable | v0.22.0 | 门面壳，re-export 自 `github.com/oekit/pkg/cache`（承诺起点＝最后 breaking v0.21.0 的下一发布版） |
 | `gormx` | Stable | v0.21.0 | 门面壳，re-export 自 `github.com/oekit/gormx`（承诺起点＝最后 breaking v0.20.0 的下一发布版） |
 | `.`（根包） | Experimental | v0.5.0 | 仅 doc.go 门面叙事，无导出符号 |
-| `cached` | Experimental | v0.6.0 | 本仓原生缓存读写编排（非壳） |
+| `cached` | Experimental | v0.30.0 | 本仓原生缓存读写编排（非壳）；v0.30.0 起构造期强制 ID 访问器（BREAKING） |
 | `cachetest` | Experimental | v0.4.0 | 门面壳，re-export 自 `github.com/oekit/pkg/cache/cachetest` |
 | `crud` | Experimental | v0.5.0 | 门面壳，re-export 自 `github.com/oekit/gormx/crud` |
 | `datatypes` | Experimental | v0.24.0 | 门面壳，re-export 自 `github.com/oekit/gormx/datatypes` |
@@ -37,7 +37,7 @@
 | `internal/testsame` | Experimental | v0.5.0 | internal 内部件（类型同一性编译期断言） |
 | `rediscache` | Experimental | v0.5.0 | 门面壳，re-export 自 `github.com/oekit/redisx/cache` |
 | `redisx` | Experimental | v0.5.0 | 门面壳，re-export 自 `github.com/oekit/redisx` |
-| `twolevel` | Experimental | v0.7.0 | 本仓原生两级缓存组合件（非壳） |
+| `twolevel` | Experimental | v0.30.0 | 本仓原生两级缓存组合件（非壳）；v0.30.0 起构造期强制 local 实现 InvalidationGuard（BREAKING） |
 
 Stable 承诺覆盖：导出符号的存在性、签名、文档化的可观测语义。不覆盖：未导出
 符号、内部实现、日志文案的逐字措辞。0.x 阶段仓级 SemVer 允许 minor 带
@@ -55,7 +55,9 @@ additive，跨 minor breaking 先降级公告。机制落地（v0.27.0）之前�
   不作兼容承诺（随时可改可删可拆），`since` 记的只是「从哪一版起存在」，
   没有「承诺窗口」可谈；本仓 `cachetest` v0.4.0、`crud`/`distlock`/
   `rediscache`/`redisx`/`internal/testsame` v0.5.0、`gormrepo`/`datatypes`
-  v0.24.0 等均属此档。
+  v0.24.0 等均属此档。本波 `cached`/`twolevel` 已公告 breaking（v0.30.0），
+  `since` 按「最后一次 breaking 的下一发布版 / 本轮目标发布版」推进到
+  **v0.30.0**。
 
 为什么 Stable 必须用「承诺起点」：把「已被 breaking 打断过的版本」划进当前
 级别的自宣承诺窗口，消费方据此以为 v0.21.0 那次壳改名仍受 Stable 承诺保护，
@@ -104,16 +106,18 @@ git tag --contains "$sha" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | head
 - **gormx**：v0.20.0（移除 `OpenPureGoSQLite`，已公告并给出
   `gormx/sqlitedrv` 迁移路径）；近三个 minor 零 breaking，v0.27.0 仅补
   `IntSoftDeleteAlive/Removed` 常量。有真实下游且判据面已定型 ⇒ Stable。
-- **cached**：v0.14.0（主键泛型化）、v0.26.0（`BloomChecker.Add` 签名）；零
-  消费且仍在演进 ⇒ Experimental。
+- **cached**：v0.14.0（主键泛型化）、v0.26.0（`BloomChecker.Add` 签名）、
+  v0.30.0（构造期强制可解析实体 ID 访问器，解析不出 panic，删除写路径静默
+  退化为仅版本 bump / TTL 兜底的路径）；零消费且仍在演进 ⇒ Experimental。
 - **redisx**：v0.22.0（删 `Batch`，迁移 `Pipeline`）；零消费且随源仓演进
   ⇒ Experimental。
 - **crud**：v0.14.0（别名参数化）；零消费 ⇒ Experimental。
 - **cachetest**：v0.9.0（删残留原生 AsideCache 族）；契约套件场景持续增加
   （v0.26.2 从 10 到 11），按测试件口径固定 Experimental。
 - **distlock / rediscache / datatypes / gormrepo / twolevel / internal/testsame**：
-  零消费；`datatypes` / `gormrepo` 于 v0.24.0 才立壳，`twolevel` 仍在修 L1 回填
-  世代守卫与 L2 在场复核，`internal/testsame` 为 internal 件 ⇒ Experimental。
+  零消费；`datatypes` / `gormrepo` 于 v0.24.0 才立壳，`twolevel` v0.30.0 起
+  构造期强制 local 实现 `cache.InvalidationGuard`（缺失返回 error 拒绝，删除
+  裸 Set 退化路径），`internal/testsame` 为 internal 件 ⇒ Experimental。
 - **根包**：仅 doc.go，无导出符号；零 import 消费方 ⇒ Experimental。
 
 ## 门面壳口径
