@@ -24,7 +24,7 @@ type Repository[T any, ID comparable] = src.Repository[T, ID]
 type Service[T any, ID comparable, CreateReq, UpdateReq any] = src.Service[T, ID, CreateReq, UpdateReq]
 
 // ServiceOption 配置 BaseService（gormx v0.7.0，gormx#62）——
-// WithNotFoundErr / WithErrMapper / WithNoOpUpdateAsNotFound 的注入位。
+// WithErrMapper / WithNoOpUpdateAsNotFound 的注入位。
 type ServiceOption = src.ServiceOption
 type TxRepository[T any, ID comparable] = src.TxRepository[T, ID]
 
@@ -41,11 +41,8 @@ var ErrDuplicateKey = src.ErrDuplicateKey
 
 var NewQuery = src.NewQuery
 
-// WithNotFoundErr 把 not-found 对外错误固定替换为 err（gormx v0.7.0，gormx#62）。
-var WithNotFoundErr = src.WithNotFoundErr
-
-// WithErrMapper 注入错误映射钩子（gormx v0.7.0，gormx#62）——
-// 与 WithNotFoundErr 共用同一槽位，后设置者生效。
+// WithErrMapper 注入错误映射钩子（gormx v0.7.0，gormx#62）——唯一错误映射入口
+// （gormx v0.20.0 起 WithNotFoundErr 已删除）。
 var WithErrMapper = src.WithErrMapper
 
 // WithNoOpUpdateAsNotFound 把 Update 的 0 行更新按 not-found 处理

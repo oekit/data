@@ -87,8 +87,8 @@ packages:
     reason: "门面壳：re-export 自 github.com/oekit/pkg/cache/cachetest（Contract/Run/RunWithClock 等类型与函数同一）。契约测试套件是下游缓存实现方的验收依据，场景随契约演进（v0.26.2 刚从 10 个场景增到 11 个），测试件不必背兼容承诺。oekit 工作区 0 个仓/0 处 import，跨 org 实测 0 个仓；按任务口径固定 Experimental。"
   - pkg: crud
     level: Experimental
-    since: v0.5.0
-    reason: "门面壳：re-export 自 github.com/oekit/gormx/crud（Service/Repository/Query/BaseService 等类型与函数同一）。oekit 工作区 0 个仓/0 处 import，跨 org 实测 0 个仓——零消费；历史有 v0.14.0 别名参数化 BREAKING，按「零消费」标 Experimental。"
+    since: v0.30.0
+    reason: "门面壳：re-export 自 github.com/oekit/gormx/crud（Service/Repository/Query/BaseService 等类型与函数同一）。oekit 工作区 0 个仓/0 处 import，跨 org 实测 0 个仓——零消费；历史有 v0.14.0 别名参数化 BREAKING，按「零消费」标 Experimental。v0.30.0：随 gormx v0.20.0 删除 WithNotFoundErr 的壳转发（WithErrMapper 唯一错误映射入口）。"
   - pkg: datatypes
     level: Experimental
     since: v0.24.0

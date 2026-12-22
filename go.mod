@@ -5,11 +5,11 @@ go 1.26.0
 require (
 	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/glebarez/sqlite v1.11.0
-	github.com/oekit/concurrency v0.52.0
-	github.com/oekit/gormx v0.19.0
-	github.com/oekit/logx v0.16.0
-	github.com/oekit/pkg v0.85.0
-	github.com/oekit/redisx v0.24.0
+	github.com/oekit/concurrency v0.53.0
+	github.com/oekit/gormx v0.20.0
+	github.com/oekit/logx v0.17.0
+	github.com/oekit/pkg v0.86.0
+	github.com/oekit/redisx v0.25.0
 	github.com/redis/go-redis/v9 v9.24.1
 	gorm.io/gorm v1.31.2
 )
