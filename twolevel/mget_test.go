@@ -433,3 +433,44 @@ func TestTwoLevelMGetNilHitConsistencyAcrossPaths(t *testing.T) {
 		})
 	})
 }
+
+// TestTwoLevelGetAndGetOrLoadNilL1Hit 回归：Get/GetOrLoad 此前用 `v != nil`
+// 判 L1 命中，显式 Set(nil) 的 nil 真值被当 miss 触发 L2/Source（违反 Cache
+// 契约，与 MGet 的 hit 口径相反）。修复后统一走 cache.GetExOrGet 的 hit
+// 标志：nil 真值命中，L2 查询/Source 计数恒 0。
+func TestTwoLevelGetAndGetOrLoadNilL1Hit(t *testing.T) {
+	var events []string
+	ctx := context.Background()
+	local := &nilLocal{store: map[string]*int{}, events: &events}
+	remote := newKeyLogRemote()
+	// 远端直接命中普通值也计数；真缺席键用来确认回源路径仍工作。
+	rv := 9
+	if err := remote.Set(ctx, "absent", &rv); err != nil {
+		t.Fatalf("remote.Set: %v", err)
+	}
+	if err := local.Set(ctx, "nilkey", nil); err != nil {
+		t.Fatalf("local.Set(nil): %v", err)
+	}
+	c, err := twolevel.NewTwoLevelCache[int](local, remote)
+	if err != nil {
+		t.Fatalf("NewTwoLevelCache: %v", err)
+	}
+
+	if v, gerr := c.Get(ctx, "nilkey"); gerr != nil || v != nil {
+		t.Fatalf("Get(nil hit) = (%v, %v), want (nil, nil)", v, gerr)
+	}
+	if v, gerr := c.GetOrLoad(ctx, "nilkey"); gerr != nil || v != nil {
+		t.Fatalf("GetOrLoad(nil hit) = (%v, %v), want (nil, nil)", v, gerr)
+	}
+	if n := remote.queryCount("nilkey"); n != 0 {
+		t.Fatalf("L2 对 nilkey 查询 %d 次, want 0（L1 nil 真值是命中，不得回源）", n)
+	}
+
+	// 真缺席键照常读穿 L2，确认判定修复没有把 miss 一起判成命中。
+	if v, gerr := c.Get(ctx, "absent"); gerr != nil || v == nil || *v != 9 {
+		t.Fatalf("Get(absent) = (%v, %v), want 9", v, gerr)
+	}
+	if n := remote.queryCount("absent"); n != 1 {
+		t.Fatalf("L2 对 absent 查询 %d 次, want 1", n)
+	}
+}

@@ -362,6 +362,41 @@ func TestNewTwoLevelCacheRejectsLocalWithoutInvalidationGuard(t *testing.T) {
 	}
 }
 
+// closeErrLocal 注入 L1 Close 错误并记录调用次数（验证首次错误缓存）。
+type closeErrLocal struct {
+	*fakeLocal
+	closes   int
+	closeErr error
+}
+
+func (l *closeErrLocal) Close(context.Context) error {
+	l.closes++
+	return l.closeErr
+}
+
+// TestCloseCachesFirstError 回归：Close 的 L1 错误此前只存在首次调用局部
+// 变量里，sync.Once 的后续调用返回 nil——首次关闭失败被静默吞掉。修复后
+// 每次 Close 都返回首次关闭的结果（与 redisx.Client.Close 同口径），底层
+// local.Close 仍只调一次。
+func TestCloseCachesFirstError(t *testing.T) {
+	ctx := context.Background()
+	var events []string
+	boom := errors.New("local close boom")
+	local := &closeErrLocal{fakeLocal: newFakeLocal(&events), closeErr: boom}
+	c, err := twolevel.NewTwoLevelCache[int](local, newFakeRemote(&events, nil))
+	if err != nil {
+		t.Fatalf("NewTwoLevelCache: %v", err)
+	}
+	for i := 1; i <= 2; i++ {
+		if err := c.Close(ctx); !errors.Is(err, boom) {
+			t.Fatalf("Close #%d: want errors.Is(err, boom), got %v", i, err)
+		}
+	}
+	if local.closes != 1 {
+		t.Fatalf("local.Close 应只调一次（sync.Once），实际 %d 次", local.closes)
+	}
+}
+
 // Close 幂等（无 bus 时只关 L1 清理 goroutine）。
 func TestCloseIdempotent(t *testing.T) {
 	ctx := context.Background()
