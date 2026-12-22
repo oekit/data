@@ -30,7 +30,7 @@
 | `.`（根包） | Experimental | v0.5.0 | 仅 doc.go 门面叙事，无导出符号 |
 | `cached` | Experimental | v0.30.0 | 本仓原生缓存读写编排（非壳）；v0.30.0 起构造期强制 ID 访问器（BREAKING） |
 | `cachetest` | Experimental | v0.4.0 | 门面壳，re-export 自 `github.com/oekit/pkg/cache/cachetest` |
-| `crud` | Experimental | v0.5.0 | 门面壳，re-export 自 `github.com/oekit/gormx/crud` |
+| `crud` | Experimental | v0.30.0 | 门面壳，re-export 自 `github.com/oekit/gormx/crud` |
 | `datatypes` | Experimental | v0.24.0 | 门面壳，re-export 自 `github.com/oekit/gormx/datatypes` |
 | `distlock` | Experimental | v0.5.0 | 门面壳，re-export 自 `github.com/oekit/redisx/distlock` |
 | `gormrepo` | Experimental | v0.24.0 | 门面壳，re-export 自 `github.com/oekit/gormx/gormrepo` |

@@ -32,12 +32,10 @@ func TestV070Identity(t *testing.T) {
 	testsame.Assert[gormxcrud.ErrMapperFunc](crud.ErrMapperFunc(nil))
 
 	for name, shellFn := range map[string]any{
-		"WithNotFoundErr":          crud.WithNotFoundErr,
 		"WithErrMapper":            crud.WithErrMapper,
 		"WithNoOpUpdateAsNotFound": crud.WithNoOpUpdateAsNotFound,
 	} {
 		srcFn := map[string]any{
-			"WithNotFoundErr":          gormxcrud.WithNotFoundErr,
 			"WithErrMapper":            gormxcrud.WithErrMapper,
 			"WithNoOpUpdateAsNotFound": gormxcrud.WithNoOpUpdateAsNotFound,
 		}[name]
