@@ -46,8 +46,8 @@ github.com/ncruces/go-strftime v1.2.2 h1:EljmgLkZ6IyiDMzRD5fhgaHsXaZyoa7ZTI06o9R
 github.com/ncruces/go-strftime v1.2.2/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2KmZ9Fj7xeG/g=
 github.com/oekit/concurrency v0.54.0 h1:DuANp3E+tB5DTlWcQPEM+GT+Er0liGsbmvmBiAH+Xeg=
 github.com/oekit/concurrency v0.54.0/go.mod h1:r/sv6cGFh8JbQ2jjx66hTS0Zfc9EqU4TG8HFyt5h3Uc=
-github.com/oekit/gormx v0.21.0 h1:JMTgbD2fLEHhyrSTgeUWTFcdvzRx8gzecu9PUjRLTxw=
-github.com/oekit/gormx v0.21.0/go.mod h1:iNLt/1VKczzKj7TN3jHrPgEusD3YnEAZv5piobBw9pY=
+github.com/oekit/gormx v0.21.1 h1:iH2WIqrStSGDKmqOY0RGKXMOtL6x3Jr+v7YytF67mbM=
+github.com/oekit/gormx v0.21.1/go.mod h1:iNLt/1VKczzKj7TN3jHrPgEusD3YnEAZv5piobBw9pY=
 github.com/oekit/logx v0.18.0 h1:ZMzIAV18kLScu6d4sJZeVX3RFGyzoTCmBFTs7LvJi8Q=
 github.com/oekit/logx v0.18.0/go.mod h1:aIxiaegg9jzyvXhGXNcjq7ljAdVC2ERUCHqGN+thui0=
 github.com/oekit/pkg v0.87.0 h1:bN5xqmMTQ8fBtzm/wxb7Rv7AIUlfJdSEqzwvdHPg1Es=
