@@ -1,5 +1,9 @@
 
 
+## [v0.31.1] — 2026-12-23
+
+- fix(cache): 门面转发 pkg ErrInvalidationGuardUnsupported 哨兵（audit 壳同步门禁收口）
+
 ## [v0.31.0] — 2026-12-23
 
 - fix(twolevel): L1 显式 nil 真值按命中处理（Get/GetOrLoad 不再回源 L2/Source）；Close 缓存首次错误
