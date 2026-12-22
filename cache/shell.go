@@ -107,6 +107,10 @@ var ErrNoStale = src.ErrNoStale
 // SingleFlightCache.SetNX 转发时内层无此能力即返回它（能力缺失要看得见，不能假装成功）。
 var ErrNXUnsupported = src.ErrNXUnsupported
 
+// ErrInvalidationGuardUnsupported 内层不具备 InvalidationGuard 能力时的 fail-loud
+// 哨兵（pkg v0.88.0）：SingleFlightCache 转发世代守卫时内层无此能力即返回它。
+var ErrInvalidationGuardUnsupported = src.ErrInvalidationGuardUnsupported
+
 // ---- SingleValue[T] 单值 TTL 缓存形态（pkg v0.37.0 #213）----
 
 type SingleValue[T any] = src.SingleValue[T]
