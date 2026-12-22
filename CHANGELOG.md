@@ -1,5 +1,9 @@
 
 
+## [v0.31.0] — 2026-12-23
+
+- fix(twolevel): L1 显式 nil 真值按命中处理（Get/GetOrLoad 不再回源 L2/Source）；Close 缓存首次错误
+
 ## [v0.30.0] — 2026-12-22
 
 - BREAKING(cached): 构造期强制要求可解析实体 ID 访问器（WithID / GetID() / ID 字段），缺失 panic，删除写路径仅 bump 版本、点读一致性退化为 TTL 兜底的静默降级
