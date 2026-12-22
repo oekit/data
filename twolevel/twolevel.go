@@ -49,6 +49,10 @@ type TwoLevelCache[T any] struct {
 	// （busSub）必须保持状态复位以支持 Close→Start 重建（#140，bus_test
 	// 钉住），整段 Once 会把「重建后的新订阅」永远留在场外。
 	localCloseOnce sync.Once
+	// localCloseErr 缓存首次 L1 Close 的结果（对齐 redisx.Client.Close 口径）：
+	// sync.Once 只执行一次委托，错误必须保留给每次 Close 的调用方，不能只
+	// 存在于首次调用的局部变量里（否则二次 Close 恒返回 nil 吞掉首次错误）。
+	localCloseErr error
 }
 
 // 编译期接口契约：组合体必须完整满足 CacheAside。
@@ -163,13 +167,12 @@ func (c *TwoLevelCache[T]) Close(ctx context.Context) error {
 		c.busSub = nil     // 复位：Close 后再 Start 可建立全新订阅（#140）
 	}
 	c.mu.Unlock()
-	var err error
 	c.localCloseOnce.Do(func() {
 		if lc, ok := c.local.(interface{ Close(context.Context) error }); ok {
-			err = lc.Close(ctx)
+			c.localCloseErr = lc.Close(ctx)
 		}
 	})
-	return err
+	return c.localCloseErr
 }
 
 // evictLocal 广播订阅回调：驱逐本实例 L1 副本（含发布者自身消息，幂等）。
@@ -185,10 +188,14 @@ func (c *TwoLevelCache[T]) evictLocal(key string) {
 
 // Get 读穿获取：L1 命中直接返回；L2 命中后回填 L1 并返回。回填带世代守卫
 // （见 backfillLocal）——快照在 L2 读之前捕获，L2 读期间 L1 被失效时放弃。
+//
+// L1 命中判定走 cache.GetExOrGet（HitGetter/PeekGetter 的 hit 标志）：显式
+// Set(nil) 的 nil 真值条目是命中（返回 (nil, nil) 且不回源 L2），不再像旧
+// 实现用 v != nil 把 nil 真值误判成 miss。与 MGet 的 nil 命中口径一致。
 func (c *TwoLevelCache[T]) Get(ctx context.Context, key string) (*T, error) {
 	ctx = contextx.OrBackground(ctx)
-	v, err := c.local.Get(ctx, key)
-	if err != nil || v != nil {
+	v, hit, err := cache.GetExOrGet(ctx, c.local, key)
+	if err != nil || hit {
 		return v, err
 	}
 
@@ -274,8 +281,10 @@ func (c *TwoLevelCache[T]) Exists(ctx context.Context, key string) (bool, error)
 // 负缓存不受影响。探测失败按「存在」处理（无法确认缺失时不误删）。
 func (c *TwoLevelCache[T]) GetOrLoad(ctx context.Context, key string) (*T, error) {
 	ctx = contextx.OrBackground(ctx)
-	v, err := c.local.Get(ctx, key)
-	if err != nil || v != nil {
+	// L1 命中判定与 Get/MGet 同口径（cache.GetExOrGet 的 hit 标志）：显式
+	// nil 真值条目是命中，不得回源 L2 / 触发 Source。
+	v, hit, err := cache.GetExOrGet(ctx, c.local, key)
+	if err != nil || hit {
 		return v, err
 	}
 
