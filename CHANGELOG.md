@@ -1,5 +1,9 @@
 
 
+## [v0.32.0] — 2026-12-25
+
+- feat(cache): 批量能力探测收编 cache.MGetExOrMGet 单源——twolevel/cached 三处手写探测退役（pkg v0.90.0，pkg#839）
+
 ## [v0.31.1] — 2026-12-23
 
 - fix(cache): 门面转发 pkg ErrInvalidationGuardUnsupported 哨兵（audit 壳同步门禁收口）
