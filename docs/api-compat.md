@@ -136,6 +136,32 @@ git tag --contains "$sha" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | head
   tag**：`cachetest` v0.4.0；`crud` / `distlock` / `rediscache` / `redisx` /
   `internal/testsame` v0.5.0；`gormrepo` / `datatypes` v0.24.0。
 
+## cache 可选能力接口（pkg#839 评审结论）
+
+> 口径单源：`oekit/pkg` README「cache 可选能力接口（#839 设计评审结论）」。
+> 2026-12-24 设计评审结论：`pkg/cache` 的 9 个可选能力接口**全部保留（不删除、不合并）**；
+> 能力探测统一走两个单源入口，消费方不手写「类型断言 + 降级」链：
+> 单键 `cache.GetExOrGet`（PeekGetter → HitGetter → Get）、批量
+> `cache.MGetExOrMGet`（pkg v0.90.0；BatchGetter → BatchHitGetter → 逐键 GetExOrGet，
+> **键在场 = 命中**、nil 真值命中同样在场）。本仓 `cache` 门面同步薄转发两个入口。
+
+| 可选能力接口 | 本仓消费方 | 跨 org 消费方 | 保留结论 |
+|---|---|---|---|
+| `BatchGetter[T]` | `cached.GetByIDs`、`twolevel`（L1/L2 探测 + 自身实现）；`redisx` RedisCache 实现 | — | 保留 |
+| `Sweeper` | `cachetest` 契约变体（运维面） | go-git-platform cleanup（经装饰器转发） | 保留 |
+| `HitGetter[T]` | `cached`（负标记防穿透）、`GetExOrGet` 单源 | go-git-platform（GetExOrGet） | 保留 |
+| `BatchHitGetter[T]` | `cachetest` 契约变体 / 门面转发；矩阵内零生产直调 | — | 保留（合并即 BREAKING） |
+| `PeekGetter[T]` | `pkg/distlock`、`SingleFlightCache.peek`、`GetExOrGet` 首选 | go-git-platform（GetExOrGet 首选） | 保留（stale-if-error 前提） |
+| `NXSetter[T]` | `cachetest` 契约变体 / 装饰器 fail-loud 转发 | — | 保留 |
+| `StatsProvider` | `cachetest` 契约变体 | go-git-platform（依赖 `cache.Stats` 口径） | 保留 |
+| `SourceInjector[T]` | `cachetest` 契约变体 | bianque（`GetOrLoadWithSource` 两处）、octopus（`GetOrLoadWithSourceTTLKeyed`） | 保留（跨 org 生产消费） |
+| `InvalidationGuard[T]` | `twolevel` v0.30.0 起构造期强制要求（缺失返回 error，无裸 Set 退化） | — | 保留 |
+
+**不动项**：不删 `SourceInjector`；不合并 `PeekGetter` 与 `HitGetter`；不合并
+`BatchGetter` 与 `BatchHitGetter`（会同时打断 `redisx` 后端与 `cached`/`twolevel`
+消费方，属 BREAKING）；`cachetest` 第 11 场景仲裁权不动；无 api-lifecycle symbols
+变动（没有 Deprecated/删除项）。
+
 ## 维护纪律
 
 - 新增生产包 ⇒ 同步登记 `api-lifecycle.yaml` + 在 package doc 加标记，否则

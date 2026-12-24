@@ -78,7 +78,8 @@ type SourceInjector[T any] = src.SourceInjector[T]
 // 2026-12-02 第七轮审计·数据族 条目 1 的导出形态）——「写后失效」纪律下
 // 在途回源期间 key 被并发 Del/覆盖写时，回填不得把失效前的旧值重新灌回
 // 缓存。LocalCache 实现（#200 私有世代机制的导出形态）；组合层（如
-// twolevel 的 L1 回填）经类型断言探测选用，缺失退回裸 Set。
+// twolevel 的 L1 回填）在构造期强制要求并持有（缺失即返回 error 拒绝装配，
+// 不再退回裸 Set）。
 type InvalidationGuard[T any] = src.InvalidationGuard[T]
 
 // Generation 是世代守卫的世代快照句柄（InvalidationGuard 的 opaque 单调值，

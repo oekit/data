@@ -19,3 +19,10 @@ func NewSingleFlightCache[T any](inner CacheAside[T]) *SingleFlightCache[T] {
 func GetExOrGet[T any](ctx context.Context, c Cache[T], key string) (*T, bool, error) {
 	return src.GetExOrGet(ctx, c, key)
 }
+
+// MGetExOrMGet 批量能力探测降级读单源转发（pkg v0.90.0，pkg#839）。源侧为
+// 泛型函数，经包装转发（泛型函数无法 var re-export）；探测顺序
+// BatchGetter → BatchHitGetter → 逐键 GetExOrGet，返回键在场 map。
+func MGetExOrMGet[T any](ctx context.Context, c Cache[T], keys ...string) (map[string]*T, error) {
+	return src.MGetExOrMGet(ctx, c, keys...)
+}
