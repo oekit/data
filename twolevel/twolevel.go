@@ -303,42 +303,25 @@ func (c *TwoLevelCache[T]) GetOrLoad(ctx context.Context, key string) (*T, error
 // 不参与 MGet（纯读），缺席键的消费方应回退 GetOrLoad。
 //
 // 两条路径对 nil 真值条目同算命中（键进结果 map、值为 nil、不回源 L2），
-// 口径与 LocalCache.MGet 一致（data#123）：非批量路径优先经 HitGetter
-// （GetEx）的 hit 标志判定；L1 连 HitGetter 也不具备时退化为值非空判定
-// （Get 的 (nil, nil) 双关无法区分 nil 真值与 miss，nil 只能当 miss 回源）。
+// 口径与 LocalCache.MGet 一致（data#123）：L1 批量读统一委托
+// cache.MGetExOrMGet（探测顺序 BatchGetter → BatchHitGetter → 逐键
+// GetExOrGet，pkg v0.90.0，pkg#839）——本仓手写的批量/非批量双分支退役；
+// L1 连 HitGetter 也不具备时退化口径与 GetExOrGet 一致（值非空才算命中）。
 func (c *TwoLevelCache[T]) MGet(ctx context.Context, keys ...string) (map[string]*T, error) {
 	ctx = contextx.OrBackground(ctx)
 	out := make(map[string]*T, len(keys))
 	var misses []string
 
-	if lg, ok := c.local.(cache.BatchGetter[T]); ok {
-		l1, err := lg.MGet(ctx, keys...)
-		if err != nil {
-			return nil, err
-		}
-		for k, v := range l1 {
-			out[k] = v
-		}
-		for _, k := range keys {
-			if _, hit := l1[k]; !hit {
-				misses = append(misses, k)
-			}
-		}
-	} else {
-		// 命中判定与批量路径同口径（data#123）：hit 而非值非空。逐键降级
-		// 读单源委托 cache.GetExOrGet（PeekGetter→HitGetter→Get 能力探测
-		// 唯一实现，pkg v0.67.0）——本地手写的 hasHit 双分支判定退役；
-		// misses 收集交 L2 的编排保持不变。
-		for _, k := range keys {
-			v, hit, err := cache.GetExOrGet(ctx, c.local, k)
-			if err != nil {
-				return nil, err
-			}
-			if hit {
-				out[k] = v
-			} else {
-				misses = append(misses, k)
-			}
+	l1, err := cache.MGetExOrMGet(ctx, c.local, keys...)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range l1 {
+		out[k] = v
+	}
+	for _, k := range keys {
+		if _, hit := l1[k]; !hit {
+			misses = append(misses, k)
 		}
 	}
 
@@ -365,26 +348,12 @@ func (c *TwoLevelCache[T]) MGet(ctx context.Context, keys ...string) (map[string
 // 编译期能力契约：两级组合体透传批量能力。
 var _ cache.BatchGetter[int] = (*TwoLevelCache[int])(nil)
 
-// remoteMGet L2 批量读：远端具备批量能力则单次管道往返，否则逐键退化——
-// 退化读单源委托 cache.GetExOrGet（PeekGetter→HitGetter→Get 能力探测唯一
-// 实现，pkg v0.67.0；2026-12-02 第七轮审计·数据族 条目 4d——此前手写
-// remote.Get + 值非空判定把「命中 nil 真值」误判成缺席，与 MGet 本地
-// 降级分支（同文件）的 GetExOrGet 收编不同步）。
+// remoteMGet L2 批量读：委托 cache.MGetExOrMGet 批量能力探测单源（pkg
+// v0.90.0，pkg#839：BatchGetter → BatchHitGetter → 逐键 GetExOrGet）——
+// 远端具备批量能力则单次管道往返，否则逐键退化；nil 真值命中同算命中
+// （2026-12-02 第七轮审计·数据族 条目 4d 的口径随单源保留）。
 func (c *TwoLevelCache[T]) remoteMGet(ctx context.Context, keys []string) (map[string]*T, error) {
-	if bg, ok := c.remote.(cache.BatchGetter[T]); ok {
-		return bg.MGet(ctx, keys...)
-	}
-	out := make(map[string]*T, len(keys))
-	for _, k := range keys {
-		v, hit, err := cache.GetExOrGet(ctx, c.remote, k)
-		if err != nil {
-			return nil, err
-		}
-		if hit {
-			out[k] = v
-		}
-	}
-	return out, nil
+	return cache.MGetExOrMGet(ctx, c.remote, keys...)
 }
 
 // Refresh 刷新：清 L1 后走 L2 的删除重载（null marker 一并清除），新值回填 L1。
