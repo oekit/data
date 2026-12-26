@@ -1,5 +1,11 @@
 
 
+## [v0.32.1] — 2026-12-26
+
+- 修复 twolevel 在 NoBackgroundSweep 下过期 L1 条目不回收（HitGetter.GetEx 优先）；修复 cached 的 GetByID 降级路径忽略 WithBloomVerifyOnMiss 误报 ErrNotFound（#474 #475）
+
+关联问题单：data#474、data#475。
+
 ## [v0.32.0] — 2026-12-25
 
 - feat(cache): 批量能力探测收编 cache.MGetExOrMGet 单源——twolevel/cached 三处手写探测退役（pkg v0.90.0，pkg#839）
