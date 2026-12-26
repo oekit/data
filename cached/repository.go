@@ -204,16 +204,39 @@ func (r *CachedRepository[T, ID]) GetByID(ctx context.Context, id ID) (*T, error
 	if err != nil {
 		r.report(ctx, "read", []string{key}, err)
 		// 降级直查同样过布隆前置门：缓存后端故障（正是 ID 扫描的高发
-		// 窗口）不能变成防穿透旁路
-		if r.bloomGate(ctx, id) {
-			return nil, crud.ErrNotFound
-		}
-		return r.cfg.repo.GetByID(ctx, id)
+		// 窗口）不能变成防穿透旁路；bloom 判「绝对不存在」时与 source()
+		// 同口径遵守 WithBloomVerifyOnMiss（data#475）——否则该选项在
+		// 降级窗口形同虚设，漏录的已存在行被误报 ErrNotFound。
+		return r.bloomGuardedRepoGetByID(ctx, id)
 	}
 	if v == nil {
 		return nil, crud.ErrNotFound
 	}
 	return v, nil
+}
+
+// bloomGuardedRepoGetByID 是缓存读失败降级路径的回源直查：先过 bloom 前置
+// 门，bloom 判「绝对不存在」时按 WithBloomVerifyOnMiss 契约（data#299/#475）
+// ——未开启直接 ErrNotFound（防穿透）；开启则回源确认一次，行存在则异步
+// 补录 bloom 并返回（漏录的已存在行不得被误报 ErrNotFound）。
+func (r *CachedRepository[T, ID]) bloomGuardedRepoGetByID(ctx context.Context, id ID) (*T, error) {
+	if !r.bloomGate(ctx, id) {
+		return r.cfg.repo.GetByID(ctx, id)
+	}
+	if !r.cfg.bloomVerifyOnMiss {
+		return nil, crud.ErrNotFound
+	}
+	entity, err := r.cfg.repo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if entity == nil {
+		// 仓储契约外形态 (nil, nil)：按不存在处理（与 source() 的 null
+		// marker → GetByID 返 ErrNotFound 同口径）。
+		return nil, crud.ErrNotFound
+	}
+	async.GoSafe(func() { r.bloomAdd(ctx, []ID{id}) })
+	return entity, nil
 }
 
 // getQueryHit 读查询缓存并区分「未命中」与「命中」：单源委托

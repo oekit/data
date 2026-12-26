@@ -186,15 +186,33 @@ func (c *TwoLevelCache[T]) evictLocal(key string) {
 	}
 }
 
+// l1Read 是两级的 L1 单键命中判定（Get / GetOrLoad 共用）：返回 (值, 是否
+// 命中真值条目, err)，nil 真值条目算命中（hit=true、value=nil）。
+//
+// 探测顺序 HitGetter(GetEx) 优先于 cache.GetExOrGet（data#474）：
+// GetExOrGet 先探 PeekGetter（LocalCache.Peek），而 Peek 是**非删除式**读
+// ——读过期条目时不删除（留给 stale-if-error 兜底）。twolevel 的读路径不再
+// 调 local.Get ⇒ 过期 L1 条目在 NoBackgroundSweep 下只剩 Sweep/容量淘汰可
+// 回收，内存随历史 key 单调增长。GetEx 与 Peek 的命中语义逐字一致（nil 真值
+// 命中、LRU 提升、CloneOnRead），差异只在过期条目走 getEntry 的双检路径
+// 惰性删除。L1 不实现 HitGetter 时退回 cache.GetExOrGet 的既有探测顺序。
+func l1Read[T any](ctx context.Context, local cache.Cache[T], key string) (*T, bool, error) {
+	if hg, ok := local.(cache.HitGetter[T]); ok {
+		return hg.GetEx(ctx, key)
+	}
+	return cache.GetExOrGet(ctx, local, key)
+}
+
 // Get 读穿获取：L1 命中直接返回；L2 命中后回填 L1 并返回。回填带世代守卫
 // （见 backfillLocal）——快照在 L2 读之前捕获，L2 读期间 L1 被失效时放弃。
 //
-// L1 命中判定走 cache.GetExOrGet（HitGetter/PeekGetter 的 hit 标志）：显式
-// Set(nil) 的 nil 真值条目是命中（返回 (nil, nil) 且不回源 L2），不再像旧
-// 实现用 v != nil 把 nil 真值误判成 miss。与 MGet 的 nil 命中口径一致。
+// L1 命中判定走 l1Read（HitGetter 的 hit 标志优先，过期条目读路径惰性删除
+// ——data#474）：显式 Set(nil) 的 nil 真值条目是命中（返回 (nil, nil) 且不
+// 回源 L2），不再像旧实现用 v != nil 把 nil 真值误判成 miss。与 MGet 的 nil
+// 命中口径一致。
 func (c *TwoLevelCache[T]) Get(ctx context.Context, key string) (*T, error) {
 	ctx = contextx.OrBackground(ctx)
-	v, hit, err := cache.GetExOrGet(ctx, c.local, key)
+	v, hit, err := l1Read(ctx, c.local, key)
 	if err != nil || hit {
 		return v, err
 	}
@@ -281,9 +299,10 @@ func (c *TwoLevelCache[T]) Exists(ctx context.Context, key string) (bool, error)
 // 负缓存不受影响。探测失败按「存在」处理（无法确认缺失时不误删）。
 func (c *TwoLevelCache[T]) GetOrLoad(ctx context.Context, key string) (*T, error) {
 	ctx = contextx.OrBackground(ctx)
-	// L1 命中判定与 Get/MGet 同口径（cache.GetExOrGet 的 hit 标志）：显式
-	// nil 真值条目是命中，不得回源 L2 / 触发 Source。
-	v, hit, err := cache.GetExOrGet(ctx, c.local, key)
+	// L1 命中判定与 Get/MGet 同口径（l1Read 的 hit 标志）：显式 nil 真值
+	// 条目是命中，不得回源 L2 / 触发 Source；过期 L1 条目读路径惰性删除
+	// （data#474）。
+	v, hit, err := l1Read(ctx, c.local, key)
 	if err != nil || hit {
 		return v, err
 	}
