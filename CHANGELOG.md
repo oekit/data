@@ -1,5 +1,12 @@
 
 
+## [v0.33.0] — 2026-12-27
+
+- redisx: 门面转发 RedisMode 常量，消除调用方对源包常量的直接依赖（#479）
+- cache: 门面补转发无歧义租户键构造器 TenantKeyHash（#480）
+
+关联问题单：data#479、data#480。
+
 ## [v0.32.1] — 2026-12-26
 
 - 修复 twolevel 在 NoBackgroundSweep 下过期 L1 条目不回收（HitGetter.GetEx 优先）；修复 cached 的 GetByID 降级路径忽略 WithBloomVerifyOnMiss 误报 ErrNotFound（#474 #475）
