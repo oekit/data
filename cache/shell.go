@@ -95,6 +95,11 @@ const DefaultNullTTL = src.DefaultNullTTL
 var HashKey = src.HashKey
 var Key = src.Key
 var TenantKey = src.TenantKey
+
+// TenantKeyHash 是 TenantKey 的无歧义变体（pkg v0.91.0，pkg#861）——租户 ID 与
+// 后缀都用长度前缀编码，任一侧含冒号也不再碰撞；与 TenantKey 属两套 key 空间，
+// 同一缓存/业务不要混用。壳跟版税补转发（data#480）。
+var TenantKeyHash = src.TenantKeyHash
 var UserKey = src.UserKey
 var NewChecker = src.NewChecker
 var WithClock = src.WithClock
