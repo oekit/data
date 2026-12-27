@@ -43,9 +43,13 @@
 // TwoLevelCache 实现 CacheAside[T]，可直接作为 cached.NewRepository 后端
 // 工厂的产物：cached 管「写后失效编排」，twolevel 管「后端形态」——
 //
-//	repo := cached.NewRepository[User](rawRepo, func(src cache.SourceFunc[User]) cache.CacheAside[User] {
-//	    return twolevel.NewTwoLevelCache(localL1, redisL2With(src), twolevel.WithBus[User](bus))
-//	}, ...)
+//	repo := cached.NewRepository[User, int64](rawRepo, func(src cache.SourceFunc[User]) cache.CacheAside[User] {
+//	    tlc, err := twolevel.NewTwoLevelCache[User](localL1, redisL2With(src), twolevel.WithBus[User](bus))
+//	    if err != nil {
+//	        panic(err) // 构造期 fail-fast（如 local 缺 InvalidationGuard）
+//	    }
+//	    return tlc
+//	}, cached.WithID[User, int64](func(u *User) int64 { return u.ID }))
 //
 // cached 写路径的 DelBatch 会经 TwoLevelCache 双删两级并广播给全部实例。
 //

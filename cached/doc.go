@@ -50,15 +50,15 @@
 //
 // # 用法
 //
-//	repo := cached.NewRepository[User](rawRepo,
+//	repo := cached.NewRepository[User, int64](rawRepo,
 //	    func(src cache.SourceFunc[User]) cache.CacheAside[User] {
 //	        return cache.NewSingleFlightCache(cache.NewLocalCache(cache.LocalConfig[User]{
 //	            TTL: 10 * time.Minute, Source: src, // ← 装饰器注入回源函数
 //	        }))
 //	    },
-//	    cached.WithID[User](func(u *User) int64 { return u.ID }),
+//	    cached.WithID[User, int64](func(u *User) int64 { return u.ID }),
 //	)
-//	svc := crud.NewBaseService[User, CreateUserReq, UpdateUserReq](repo)
+//	svc := crud.NewBaseService[User, int64, CreateUserReq, UpdateUserReq](repo)
 //
 // Source 由装饰器注入是刻意的：null marker 防穿透与 singleflight
 // 防击穿都长在后端缓存的 GetOrLoad 里，装饰器必须借道它回源。
