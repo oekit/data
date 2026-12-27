@@ -25,6 +25,15 @@ type RedisConfig = src.RedisConfig
 // 哨兵（ModeSentinel）走 go-redis FailoverClient、主从（ModeMasterSlave）走 NewMasterReplicaFromConfig。
 type RedisMode = src.RedisMode
 
+// RedisMode 的取值常量（data#479）：壳同步类型 alias 时漏跟伴生常量（与 data#276
+// 同类「可用类型、不可构造」）——只 import 门面即可构造哨兵/主从配置，无需
+// 再 import 源包取常量。
+const (
+	ModeSingle      = src.ModeSingle
+	ModeSentinel    = src.ModeSentinel
+	ModeMasterSlave = src.ModeMasterSlave
+)
+
 // ReplicaPicker 是从库读选择原语（redisx v0.23.0，redisx#387）——Round-Robin 轮询从库组，
 // 从库组为空时回落主库；并发安全。
 type ReplicaPicker = src.ReplicaPicker
