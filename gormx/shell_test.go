@@ -25,7 +25,13 @@ func TestTypeIdentity(t *testing.T) {
 	var pr *gormx.PageResponse[int]
 	testsame.Assert[*pkgpagination.PageResponse[int]](pr) // alias-of-alias 同一
 
-	sr := gormx.NewSingletonRepo[*testModel](nil, func() *testModel { return &testModel{} })
+	// gormx v0.22.3（#427）构造器对 nil db fail-loud panic——类型同一性断言用
+	// 内存 sqlite 真 *gorm.DB 构造（不触网）。
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("sqlite :memory: open: %v", err)
+	}
+	sr := gormx.NewSingletonRepo[*testModel](db, func() *testModel { return &testModel{} })
 	testsame.Assert[*gormxsrc.SingletonRepo[*testModel]](sr) // 门面 → 源
 
 	// 主从配置类型 alias（gormx v0.19.0 #383）：双向同一类型。
