@@ -34,6 +34,42 @@ func TestTypeIdentity(t *testing.T) {
 	testsame.Assert[redisx.RedisTuning](tuningSrc)
 }
 
+// TestModeConstIdentity 门面内可取 RedisMode 的三个取值常量（data#479）——
+// 只 import 门面即可构造哨兵/主从配置（此前只转发类型 alias，取值常量只能在
+// 源包取，「一个 import」门面契约被击穿）；取值与源包同一常量语义。
+func TestModeConstIdentity(t *testing.T) {
+	cases := []struct {
+		name       string
+		got, want  redisxsrc.RedisMode
+		wantString string
+	}{
+		{"ModeSingle", redisx.ModeSingle, redisxsrc.ModeSingle, "single"},
+		{"ModeSentinel", redisx.ModeSentinel, redisxsrc.ModeSentinel, "sentinel"},
+		{"ModeMasterSlave", redisx.ModeMasterSlave, redisxsrc.ModeMasterSlave, "masterslave"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.got != tc.want {
+				t.Fatalf("%s = %q, want %q（与源包同一取值）", tc.name, tc.got, tc.want)
+			}
+			if string(tc.got) != tc.wantString {
+				t.Fatalf("%s = %q, want %q", tc.name, tc.got, tc.wantString)
+			}
+		})
+	}
+
+	// 门面内直接赋值构造（issue 复现代码）：仅 import 门面即可写出哨兵/主从模式。
+	mode := redisx.ModeSentinel
+	cfg := redisx.RedisConfig{Mode: mode}
+	if cfg.Mode != redisxsrc.ModeSentinel {
+		t.Fatalf("RedisConfig.Mode = %q, want sentinel", cfg.Mode)
+	}
+	cfg.Mode = redisx.ModeMasterSlave
+	if cfg.Mode != redisxsrc.ModeMasterSlave {
+		t.Fatalf("RedisConfig.Mode = %q, want masterslave", cfg.Mode)
+	}
+}
+
 // TestFuncIdentity 门面 re-export 的**函数值**与源包同一（指针相等）。
 //
 // 为什么单独测：type alias 的同一性由编译期保证，而 var 形式的函数 re-export

@@ -2,6 +2,7 @@ package cache_test
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
@@ -149,6 +150,45 @@ func TestInvalidationGuardIdentity(t *testing.T) {
 	}
 	if written2, _ := fwd.SetIfUnchanged(context.Background(), "k", ptr(8), gen); written2 {
 		t.Fatal("写入后同快照再写必须放弃（世代已推进）")
+	}
+}
+
+// TestTenantKeyHashIdentity 门面补转发 pkg v0.91.0 的无歧义租户键构造器
+// （data#480）：门面内可直接引用且与源包同一函数值/同一输出；长度前缀编码
+// 消除 TenantKey 的冒号碰撞（契约「门面跟版税」——MVS 共存构建下门面与源包
+// 符号面不得劈叉）。
+func TestTenantKeyHashIdentity(t *testing.T) {
+	if reflect.ValueOf(cache.TenantKeyHash).Pointer() !=
+		reflect.ValueOf(pkgcache.TenantKeyHash).Pointer() {
+		t.Fatal("cache.TenantKeyHash 与源包不是同一函数值")
+	}
+	cases := []struct {
+		name             string
+		tenantID, suffix string
+		want             string
+	}{
+		{"colon-in-tenant", "t:1", "cfg", "tenant:3:t:1:3:cfg"},
+		{"colon-in-suffix", "t", "1:cfg", "tenant:1:t:5:1:cfg"},
+		{"plain", "t1", "users", "tenant:2:t1:5:users"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := cache.TenantKeyHash(tc.tenantID, tc.suffix)
+			if want := pkgcache.TenantKeyHash(tc.tenantID, tc.suffix); got != want {
+				t.Fatalf("TenantKeyHash(%q, %q) = %q, want 源包同值 %q", tc.tenantID, tc.suffix, got, want)
+			}
+			if got != tc.want {
+				t.Fatalf("TenantKeyHash(%q, %q) = %q, want %q", tc.tenantID, tc.suffix, got, tc.want)
+			}
+		})
+	}
+
+	// 无歧义：TenantKey 在冒号输入下碰撞，TenantKeyHash 必须区分。
+	if cache.TenantKey("t:1", "cfg") != cache.TenantKey("t", "1:cfg") {
+		t.Fatal("前置条件失效：TenantKey 应因冒号碰撞产生同一 key")
+	}
+	if cache.TenantKeyHash("t:1", "cfg") == cache.TenantKeyHash("t", "1:cfg") {
+		t.Fatal("TenantKeyHash 必须区分 (t:1, cfg) 与 (t, 1:cfg)")
 	}
 }
 
