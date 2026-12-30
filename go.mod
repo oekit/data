@@ -6,10 +6,10 @@ require (
 	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/glebarez/sqlite v1.11.0
 	github.com/oekit/concurrency v0.55.7
-	github.com/oekit/gormx v0.23.2
+	github.com/oekit/gormx v0.23.3
 	github.com/oekit/logx v0.20.1
-	github.com/oekit/pkg v0.94.1
-	github.com/oekit/redisx v0.27.5
+	github.com/oekit/pkg v0.94.2
+	github.com/oekit/redisx v0.27.6
 	github.com/redis/go-redis/v9 v9.24.1
 	gorm.io/gorm v1.31.2
 )
