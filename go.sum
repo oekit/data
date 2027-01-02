@@ -44,8 +44,8 @@ github.com/mattn/go-sqlite3 v1.14.22 h1:2gZY6PC6kBnID23Tichd1K+Z0oS6nE/XwU+Vz/5o
 github.com/mattn/go-sqlite3 v1.14.22/go.mod h1:Uh1q+B4BYcTPb+yiD3kU8Ct7aC0hY9fxUwlHK0RXw+Y=
 github.com/ncruces/go-strftime v1.2.2 h1:EljmgLkZ6IyiDMzRD5fhgaHsXaZyoa7ZTI06o9RXrLI=
 github.com/ncruces/go-strftime v1.2.2/go.mod h1:yVaq7iwCN09vHRrKBrrflXT0M9tTMG2KmZ9Fj7xeG/g=
-github.com/oekit/concurrency v0.55.9 h1:FgTOLMk9JAOjPk4kGUEN+2UIntZGDJvVJ0Tqpb+VTqU=
-github.com/oekit/concurrency v0.55.9/go.mod h1:4ZvGpuVPS9VBPKjpX5wIMLMHSGNUI86xEHX8XB0V6Vg=
+github.com/oekit/concurrency v0.56.0 h1:d4UZwPRaiEA5/++bRi9ch/bOz0OnVZiPqrXgQbDPkkM=
+github.com/oekit/concurrency v0.56.0/go.mod h1:B6nJA29PG9g/pSX8UfVmUA07nQ8wFC38RhFHC1eGcLo=
 github.com/oekit/gormx v0.24.3 h1:8aNF9JIdKv9qVf7FwHnAFtWJ2+n0EZUJLlE3GyT4gi4=
 github.com/oekit/gormx v0.24.3/go.mod h1:2lgSHEIYx2qImtHReEu2qBCQbkinM6pHIGTPvLD6ADI=
 github.com/oekit/logx v0.20.2 h1:LT8GpGf+rfLoDjT169hxywBaj1hXZM8pJxTAK/NU1J0=
