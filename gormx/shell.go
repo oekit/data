@@ -60,6 +60,7 @@ var OpenMySQLCluster = src.OpenMySQLCluster
 var OpenMySQLClusterDSN = src.OpenMySQLClusterDSN
 var WithSkipProbe = src.WithSkipProbe
 var RunWithAdvisoryLock = src.RunWithAdvisoryLock
+var TryRunWithAdvisoryLock = src.TryRunWithAdvisoryLock
 var RepairSequences = src.RepairSequences
 var PaginateScope = src.PaginateScope
 var PrimaryKeyColumn = src.PrimaryKeyColumn
